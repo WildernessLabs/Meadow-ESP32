@@ -62,6 +62,7 @@ The `build.sh` script provides multiple options for different build scenarios:
 |--------|-------------|
 | `-b`, `--build` | Build the application in release mode (default) |
 | `-c`, `--clean` | Perform a clean build (removes old build artifacts) |
+| `--configure` | Configure the project without building it; writes `build/compile_commands.json` for clang-tidy |
 | `--fullclean` | Remove the entire build directory and rebuild |
 | `-v`, `--verbose` | Display all executed commands (default) |
 | `-s`, `--silent` | Execute commands silently (show only errors) |
