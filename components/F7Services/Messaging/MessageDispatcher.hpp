@@ -112,6 +112,26 @@ public:
     explicit MessageDispatcher(TransportProviderBase *transportProvider);
 
     /**
+     *  @brief Deleted copy constructor, there is one dispatcher and it owns the request handlers.
+     */
+    MessageDispatcher(const MessageDispatcher &other) = delete;
+
+    /**
+     *  @brief Deleted copy assignment operator, there is one dispatcher and it owns the request handlers.
+     */
+    MessageDispatcher &operator=(const MessageDispatcher &other) = delete;
+
+    /**
+     *  @brief Deleted move constructor, the request handlers and tasks hold a pointer to this object.
+     */
+    MessageDispatcher(MessageDispatcher &&other) = delete;
+
+    /**
+     *  @brief Deleted move assignment operator, the request handlers and tasks hold a pointer to this object.
+     */
+    MessageDispatcher &operator=(MessageDispatcher &&other) = delete;
+
+    /**
      *  @brief Queue a message for the ESP32.
      */
     bool QueueMessageForEsp32(Message *request) override;
