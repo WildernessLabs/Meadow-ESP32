@@ -334,7 +334,7 @@ void Diagnostics::WriteHeapRegion(const uint32_t sequence, const char *name, con
 {
     multi_heap_info_t information;
     heap_caps_get_info(&information, caps);
-    const auto total = information.total_allocated_bytes + information.total_free_bytes;
+    const auto total = static_cast<uint32_t>(information.total_allocated_bytes) + static_cast<uint32_t>(information.total_free_bytes);
     const auto free = static_cast<uint32_t>(information.total_free_bytes);
     const auto largest = static_cast<uint32_t>(information.largest_free_block);
     const uint32_t fragmentation = (free > 0) ? static_cast<uint32_t>(100 - ((static_cast<uint64_t>(largest) * 100) / free)) : 0;
