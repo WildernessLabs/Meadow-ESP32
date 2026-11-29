@@ -31,7 +31,7 @@ idf.py monitor
 
 ### Static Analysis
 
-`./clang-tidy.sh [--checks=LIST] [--summary] [--fix] ['FILE_REGEX']` lists clang-tidy issues, one per line.  It needs ESP-IDF activated and a build (test and/or main) for the compile commands; details in `Documentation/Tools.md`.
+`./clang-tidy.sh [--checks=LIST] [--summary] [--fix] [--fail] ['FILE_REGEX']` lists clang-tidy issues, one per line.  It needs ESP-IDF activated and a build (test and/or main) for the compile commands; `./build.sh --configure` then `(cd test && ./build.sh --configure)` is enough.  The `clang-tidy` workflow runs `clang-tidy-ci.sh` and fails on any issue, so keep it at zero: fix it, turn the check off in `.clang-tidy` with the reason, or `// NOLINTNEXTLINE(check-name)` with a comment.  Details in `Documentation/Tools.md`.
 
 ### Diagnostic Build Flags
 
