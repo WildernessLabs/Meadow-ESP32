@@ -36,6 +36,11 @@ public:
     explicit CoreDump(IMessageDispatcher *messageDispatcher);
 
     /**
+     * @brief Deleted default constructor: a Core Dump object needs a message dispatcher.
+     */
+    CoreDump() = delete;
+
+    /**
      * @brief Destroy the Core Dump object
      */
     ~CoreDump();
@@ -79,9 +84,4 @@ private:
      *  @brief Object that will be used to send messages to the STM32 from the ESP32.
      */
     IMessageDispatcher *_messageDispatcher;
-
-    /**
-     * @brief Construct a new Core Dump object
-     */
-    CoreDump() = delete;
 };
