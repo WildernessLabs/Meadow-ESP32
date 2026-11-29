@@ -1410,6 +1410,10 @@ Esp32Messaging::AddrInfo *Encoders::ExtractAddrInfo(const uint8_t *buffer, const
     result->AddrLength = reader.ReadUInt32();
     result->Addr = reader.ReadBlock(result->AddrLength);
     result->CanonName = reader.ReadString();
+    //
+    //  The STM32 sends the address information handle as a 32-bit value; on the ESP32 it is a pointer.
+    //
+    // NOLINTNEXTLINE(performance-no-int-to-ptr)
     result->Next = reinterpret_cast<void *>(reader.ReadUInt32());
 
     if (reader.Failed())
@@ -1607,6 +1611,10 @@ Esp32Messaging::SocketRequest *Encoders::ExtractSocketRequest(const uint8_t *buf
     }
     memset(result, 0, sizeof(Esp32Messaging::SocketRequest));
 
+    //
+    //  The STM32 sends the address information handle as a 32-bit value; on the ESP32 it is a pointer.
+    //
+    // NOLINTNEXTLINE(performance-no-int-to-ptr)
     result->AddressInformation = reinterpret_cast<void *>(reader.ReadUInt32());
     result->Domain = reader.ReadInt32();
     result->Type = reader.ReadInt32();
