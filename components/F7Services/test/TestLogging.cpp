@@ -444,7 +444,7 @@ TEST_CASE("Messages logged by two tasks at once are not overwritten", CLASS_OF_T
     const SemaphoreHandle_t finished = xSemaphoreCreateCounting(2, 0);
     TEST_ASSERT_NOT_NULL(start);
     TEST_ASSERT_NOT_NULL(finished);
-    LoggingTaskArguments arguments[2] = {{'A', start, finished}, {'B', start, finished}};
+    LoggingTaskArguments arguments[2] = {{.Letter = 'A', .Start = start, .Finished = finished}, {.Letter = 'B', .Start = start, .Finished = finished}};
     //
     //  The test runs above the tasks while it starts them, so that neither begins before the other exists.
     //
