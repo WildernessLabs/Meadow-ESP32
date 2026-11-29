@@ -74,7 +74,7 @@ public:
     /**
      * @brief Construct a new BluetoothPairing object.
      */
-    BluetoothPairing();
+    BluetoothPairing() noexcept;
 
     /**
      * @brief Destroy the BluetoothPairing object.

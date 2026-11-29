@@ -1052,6 +1052,9 @@ spi_slave_transaction_t *SpiTransportProvider::ProcessMessages(spi_slave_transac
     //  only bit this task is ever notified with (see SpiPostSetupCallback), so every
     //  wakeup here means the same thing.
     //
+    //  The following line needs warnings turned off for ULONG_MAX which comes from the IDF.
+    //
+    // NOLINTNEXTLINE(readability-math-missing-parentheses)
     xTaskNotifyWait(0x00000000, ULONG_MAX, &notificationBits, portMAX_DELAY);
 
     //

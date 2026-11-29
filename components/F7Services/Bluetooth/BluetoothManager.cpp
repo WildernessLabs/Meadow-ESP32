@@ -58,7 +58,7 @@ const char *BluetoothManager::COMPONENT_NAME = BLUETOOTH_COMPONENT_NAME;
 /**
  * @brief Construct a new BluetoothManager object.
  */
-BluetoothManager::BluetoothManager() : Services(&this->_handleManager)
+BluetoothManager::BluetoothManager() noexcept : Services(&this->_handleManager)
 {
     TRACE_MESSAGE("BluetoothManager: Enter");
 
