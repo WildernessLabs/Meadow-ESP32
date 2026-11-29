@@ -3597,7 +3597,7 @@ WiFiRequestHandler::ActivePoll *WiFiRequestHandler::CreateActivePoll(const int d
     activePoll->RequestId = requestId;
     activePoll->TimeoutMs = (timeoutMs > 0) ? timeoutMs : -1;
     activePoll->Descriptors[POLL_FD_INDEX].fd = descriptor;
-    activePoll->Descriptors[POLL_FD_INDEX].events = static_cast<uint16_t>(static_cast<uint32_t>(events) & 0xffffU);
+    activePoll->Descriptors[POLL_FD_INDEX].events = static_cast<short>(static_cast<uint16_t>(static_cast<uint32_t>(events) & 0xffffU));
     activePoll->Descriptors[POLL_DUMMY_FD_INDEX].fd = wakeSocket;
     activePoll->Descriptors[POLL_DUMMY_FD_INDEX].events = POLLIN;
 

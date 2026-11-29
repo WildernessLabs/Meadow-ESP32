@@ -109,7 +109,7 @@ int WriteTestFile(const char *filename, const uint8_t *buffer, int length)
     FILE *file = fopen(fullPath.c_str(), "w");
     if (file != NULL)
     {
-        result = fwrite(static_cast<const void *>(buffer), 1, length, file);
+        result = static_cast<int>(fwrite(static_cast<const void *>(buffer), 1, length, file));
         fclose(file);
     }
     else
@@ -140,7 +140,7 @@ int ReadTestFile(const char *filename, uint8_t *buffer, int maxLength)
     FILE *file = fopen(fullPath.c_str(), "r");
     if (file != NULL)
     {
-        result = fread(static_cast<void *>(buffer), 1, maxLength, file);
+        result = static_cast<int>(fread(static_cast<void *>(buffer), 1, maxLength, file));
         fclose(file);
     }
     else
