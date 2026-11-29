@@ -2,19 +2,22 @@
  *  TestWiFiRequestValidation.cpp
  *
  *  Tests that the WiFi request handlers check what they are sent, and what they allocate, before
- *  they use it (issue #389).
+ *  they use it (issue #389), including the socket timeouts SetSockOpt passes to lwIP.
  */
 
 #include "sdkconfig.h"
 
+#include <cerrno>
 #include <cstdint>
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "lwip/sockets.h"
 #include "unity.h"
 
 #include "Encoders.hpp"
 #include "MockMessageDispatcher.hpp"
 #include "NvsManager.hpp"
+#include "Utils.hpp"
 #include "WiFiRequestHandler.hpp"
 
 /**
@@ -101,7 +104,47 @@ public:
     {
         return (WiFiRequestHandler::LimitAccessPointCount(found));
     }
+
+    /**
+     * @brief Decode a receive timeout as SetSockOpt does, from the encoded TimeVal the STM32 sends.
+     *
+     * @param seconds TvSec to encode.
+     * @param microseconds TvUsec to encode.
+     * @param length Set to the length of the decoded value.
+     * @param errorNumber Set to the errno to report if the value is refused.
+     *
+     * @return The timeval to pass to lwIP, released with DeleteAndNullifyPointer, or nullptr if refused.
+     */
+    static struct timeval *ReceiveTimeout(const uint32_t seconds, const uint32_t microseconds, socklen_t *length, int *errorNumber)
+    {
+        Esp32Messaging::TimeVal timeVal = {.TvSec = seconds, .TvUsec = microseconds};
+        uint8_t encoded[8] = {};
+        TEST_ASSERT_EQUAL_UINT32(sizeof(encoded), Encoders::EncodedTimeValBufferSize(&timeVal));
+        Encoders::EncodeTimeVal(&timeVal, encoded);
+        return (reinterpret_cast<struct timeval *>(WiFiRequestHandler::GetSocketOptionValue(SO_RCVTIMEO, encoded, sizeof(encoded), length, errorNumber)));
+    }
+
+    /**
+     * @brief The longest timeout, in seconds, that SetSockOpt passes to lwIP.
+     */
+    static constexpr uint32_t MAXIMUM_TIMEOUT_SECONDS = 2147482;
 };
+
+/**
+ * @brief Check that a receive timeout is refused with EDOM.
+ *
+ * @param seconds TvSec to send.
+ * @param microseconds TvUsec to send.
+ */
+static void CheckTimeoutRefused(const uint32_t seconds, const uint32_t microseconds)
+{
+    socklen_t length = 1;
+    int errorNumber = ENOPROTOOPT;
+    struct timeval *value = TestWiFiRequestValidation::ReceiveTimeout(seconds, microseconds, &length, &errorNumber);
+    TEST_ASSERT_NULL_MESSAGE(value, "An out of range timeout was passed to lwIP.");
+    TEST_ASSERT_EQUAL(0, length);
+    TEST_ASSERT_EQUAL(EDOM, errorNumber);
+}
 
 TEST_CASE("SetAntenna with no payload is refused", CLASS_OF_TESTS)
 {
@@ -143,4 +186,30 @@ TEST_CASE("A scan reports no more access points than fit in one message", CLASS_
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(Message::MAXIMUM_PAYLOAD_LENGTH, Encoders::EncodedAccessPointListBufferSize(&list));
     list.AccessPointsLength = recordSize * (maximum + 1);
     TEST_ASSERT_GREATER_THAN_UINT32(Message::MAXIMUM_PAYLOAD_LENGTH, Encoders::EncodedAccessPointListBufferSize(&list));
+}
+
+TEST_CASE("A socket timeout within range is passed to lwIP", CLASS_OF_TESTS)
+{
+    socklen_t length = 0;
+    int errorNumber = ENOPROTOOPT;
+    struct timeval *value = TestWiFiRequestValidation::ReceiveTimeout(TestWiFiRequestValidation::MAXIMUM_TIMEOUT_SECONDS, 999999, &length, &errorNumber);
+    TEST_ASSERT_NOT_NULL(value);
+    TEST_ASSERT_EQUAL(sizeof(struct timeval), length);
+    TEST_ASSERT_EQUAL(TestWiFiRequestValidation::MAXIMUM_TIMEOUT_SECONDS, value->tv_sec);
+    TEST_ASSERT_EQUAL(999999, value->tv_usec);
+    TEST_ASSERT_EQUAL_MESSAGE(ENOPROTOOPT, errorNumber, "An accepted timeout changed the errno.");
+    Utils::DeleteAndNullifyPointer(value);
+}
+
+TEST_CASE("A socket timeout with a second or more of microseconds is refused", CLASS_OF_TESTS)
+{
+    CheckTimeoutRefused(1, 1000000);
+    CheckTimeoutRefused(0, 0x80000000U);
+    CheckTimeoutRefused(0, UINT32_MAX);
+}
+
+TEST_CASE("A socket timeout too long for lwIP is refused", CLASS_OF_TESTS)
+{
+    CheckTimeoutRefused(TestWiFiRequestValidation::MAXIMUM_TIMEOUT_SECONDS + 1, 0);
+    CheckTimeoutRefused(UINT32_MAX, 0);
 }
