@@ -138,6 +138,10 @@ static void HandleTask(void *parameter)
 
     for (uint32_t iteration = 0; iteration < HANDLES_PER_TASK; iteration++)
     {
+        //
+        //  A distinct address for each handle; it is only stored and compared, never dereferenced.
+        //
+        // NOLINTNEXTLINE(performance-no-int-to-ptr)
         auto * const recorded = reinterpret_cast<struct addrinfo *>(base + ((iteration + 1) * 4));
         const uint32_t handle = TestAddrInfoHandles::Add(recorded);
         if (TestAddrInfoHandles::Take(handle) != recorded)
