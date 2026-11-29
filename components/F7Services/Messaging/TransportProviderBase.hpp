@@ -26,8 +26,11 @@ class TransportProviderBase
 public:
     /**
      *  @brief Setup the transport provider.
+     *
+     *  @note Virtual because MessageDispatcher calls it through a TransportProviderBase
+     *        pointer; a derived provider that overrides it must call this one.
      */
-    void Setup(MessageDispatcher *messageDispatcher);
+    virtual void Setup(MessageDispatcher *messageDispatcher);
 
     /**
      *  @brief Add the message given to the queue of messages waiting
@@ -123,9 +126,9 @@ protected:
     TransportProviderBase();
 
     /**
-     *  @brief Default destructor.
+     *  @brief Default destructor, virtual because the class has a virtual method.
      */
-    ~TransportProviderBase() = default;
+    virtual ~TransportProviderBase() = default;
 
     /**
      *  @brief Get the number of messages in the outbound message queue.
