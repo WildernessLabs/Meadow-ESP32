@@ -73,6 +73,9 @@ case $i in
     BUILD=true
     IDF_FLAGS+=" build"
     ;;
+    --configure)
+    IDF_FLAGS+=" reconfigure"
+    ;;
     -c|--clean)
     IDF_FLAGS+=" clean"
     ;;
@@ -145,6 +148,7 @@ if $HELP; then
     echo "Options:"
     echo "-h | --help             Display this message"
     echo "-c | --clean            Perform a clean build"
+    echo "--configure             Configure the project without building it, which writes compile_commands.json"
     echo "-f | --flash            Flash the ESP32 with the bootloader, partition table and application code"
     echo "-m | --monitor          Connect to the serial port for application monitoring"
     echo "-q | --qemu             Generate a QEMU flash image from the build output"

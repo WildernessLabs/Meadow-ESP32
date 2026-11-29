@@ -18,6 +18,7 @@ CHECKS=
 OUTPUT=
 SUMMARY=false
 FIX=false
+FAIL=false
 REMAKE_DATABASE=false
 JOBS=8
 FILES=
@@ -46,6 +47,9 @@ case $i in
     ;;
     --fix)
     FIX=true
+    ;;
+    --fail)
+    FAIL=true
     ;;
     -d|--database)
     REMAKE_DATABASE=true
@@ -89,6 +93,7 @@ if $HELP; then
     echo "-s | --summary           Also print how many issues each check and each file has"
     echo "--fix                    Apply the fixes clang-tidy offers.  Review them, and run the checks"
     echo "                         again: one fix can make another possible"
+    echo "--fail                   Exit with status 1 if there are any issues or compiler errors, for CI"
     echo "-d | --database          Remake the clang-tidy compile database even if it looks current"
     echo "-j=N | --jobs=N          Number of files to check at once (default $JOBS)"
     echo "-h | --help              Display this message"
@@ -167,6 +172,7 @@ echo "Running clang-tidy on the files matching $FILES"
 #
 run-clang-tidy "${TIDY_OPTIONS[@]}" "$FILES" > "$WORK_DIR/log.txt" 2>&1
 grep -m1 '^Running clang-tidy for' "$WORK_DIR/log.txt"
+FILE_COUNT=$(grep -m1 -oE '^Running clang-tidy for [0-9]+' "$WORK_DIR/log.txt" | grep -oE '[0-9]+$')
 
 #
 #   One line per issue, relative to the project, ordered by file, line and column.
@@ -211,3 +217,19 @@ if $FIX; then
         echo "No fixes to apply."
     fi
 fi
+
+#
+#   For CI: any issue fails the run, and so does a compiler error, as the issues in a file
+#   clang could not parse are missing from the list.  So does a run that checked no files,
+#   which would otherwise pass with nothing found.
+#
+if $FAIL; then
+    if [ "${FILE_COUNT:-0}" -eq 0 ]; then
+        echo "No files were checked."
+        exit 1
+    fi
+    if [ "$ISSUE_COUNT" -gt 0 ] || [ "$ERROR_COUNT" -gt 0 ]; then
+        exit 1
+    fi
+fi
+exit 0

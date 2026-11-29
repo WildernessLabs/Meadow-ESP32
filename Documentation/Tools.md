@@ -49,6 +49,13 @@ clang-tidy needs the compile commands of a build.  The test build covers `compon
 ./build.sh --build
 ```
 
+CMake writes the compile commands when it configures a project, so `--configure` is enough if you have not built: it configures without compiling anything.  Configure the application first, as the test project includes its `build/config`:
+
+```bash
+./build.sh --configure
+(cd test && ./build.sh --configure)
+```
+
 Then:
 
 ```bash
@@ -63,6 +70,22 @@ Then:
 - `--checks` takes clang-tidy's form: `-*` turns everything off, then each name or wildcard turns checks on, and a leading `-` turns one off again.  `clang-tidy --list-checks -checks='*'` lists them all.  Without `--checks`, the checks in `.clang-tidy` at the root are run; that file also says why each check it leaves out is off.  `--checks` is added to that list, so start it with `-*` to run only the checks you name.
 - CLion reads the same `.clang-tidy` file, through Settings › Editor › Inspections › C/C++ › Static Analysis Tools › Clang-Tidy, "Prefer .clang-tidy files over IDE settings", which is on by default.  CLion runs its own, newer, clang-tidy, so it may show a few issues from checks that the ESP-IDF one does not have.
 - `--fix` applies the fixes clang-tidy offers.  Read them before keeping them: they do not know the project conventions (for example, `modernize-use-nullptr` replaces the `NULL` that `memchr` and the other standard C functions are compared against), loop conversion picks poor variable names, and making one method `static` or `const` often lets another follow, so run the check again until it reports nothing.
+
+#### clang-tidy in CI
+
+The `clang-tidy` workflow (`.github/workflows/clang-tidy.yml`) runs on every push to `develop` and every pull request into it, and fails if clang-tidy reports anything.  It runs `clang-tidy-ci.sh` in the `espressif/idf:release-v6.1` container, which:
+
+1. installs `esp-clang`, which the image does not include, so the checks are those of a developer's `./clang-tidy.sh` rather than of the distribution's clang-tidy;
+2. configures the application and then the tests with `--configure`, without building them;
+3. runs `./clang-tidy.sh --fail --summary`.
+
+`--fail` makes `clang-tidy.sh` exit with status 1 if there is any issue, if clang could not parse a file (its issues would be missing), or if no file was checked.  To reproduce a failure locally, run the script in the same container, in a clone, as it writes `build/` and `test/build/` as root:
+
+```bash
+docker run --rm -v $PWD:/project -w /project espressif/idf:release-v6.1 ./clang-tidy-ci.sh
+```
+
+The image tag `release-v6.1` moves, and a later image can recommend a newer `esp-clang` with checks of its own; a new failure on unchanged code is likely to be that.  Fix the issues, or turn the check off in `.clang-tidy` with the reason, or suppress a single line with `// NOLINTNEXTLINE(check-name)` and a comment saying why.
 
 The compile commands ESP-IDF writes are for the xtensa GCC compiler, which clang cannot use as they stand.  `tools/clang-tidy/make_database.py` rewrites them into `build/clang-tidy-database`: it drops the GCC-only options and names the picolibc headers that the toolchain's `-specs` file would otherwise select.  `clang-tidy.sh` remakes it whenever a build has changed the commands; `--database` forces it.  `tools/clang-tidy/apply_fixes.py` applies the fixes, as `clang-apply-replacements` is not part of `esp-clang`.
 
