@@ -186,5 +186,5 @@ BluetoothService *BluetoothServiceCollection::Find(const Uuid16 &uuid)
  */
 int BluetoothServiceCollection::Count()
 {
-    return _services.size();
+    return (static_cast<int>(_services.size()));
 }

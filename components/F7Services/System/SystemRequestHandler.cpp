@@ -580,7 +580,7 @@ void SystemRequestHandler::PopulateConfiguration(Esp32Messaging::SystemConfigura
     //
     config->MaximumMessageQueueLength = static_cast<uint8_t>(GetMaximumMessageQueueLength());
     config->Antenna = WiFiRequestHandler::GetAntenna();
-    config->MaximumRetryCount = WiFiRequestHandler::GetMaximumRetryCount();
+    config->MaximumRetryCount = static_cast<int32_t>(WiFiRequestHandler::GetMaximumRetryCount());
     defaultAccessPoint = WiFiRequestHandler::GetDefaultAccessPoint();
     config->DefaultAccessPoint = const_cast<char *>(defaultAccessPoint.c_str());
     deviceName = GetDeviceName();
@@ -998,7 +998,7 @@ void SystemRequestHandler::GetBatteryChargeLevel(Message * const message)
             //  through a voltage divider.  This is necessary as the voltage can go as high as 4.2V which
             //  exceeds the tolerance of the ADC pins on the ESP32.
             //
-            response.Result = 2 * averagedVoltage;
+            response.Result = static_cast<int32_t>(2 * averagedVoltage);
         }
         TRACE_MESSAGE("Averaged voltage: %" PRIi32 " mV", response.Result);
     }

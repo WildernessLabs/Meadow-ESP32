@@ -681,7 +681,7 @@ const char *Logging::MessageTypeName(const uint8_t type)
  */
 const char *Logging::InterfaceName(const uint32_t interface)
 {
-    return (Mapping::GetStringValue(Mapping::Interfaces, interface));
+    return (Mapping::GetStringValue(Mapping::Interfaces, static_cast<int32_t>(interface)));
 }
 
 /**
@@ -695,7 +695,7 @@ const char *Logging::InterfaceName(const uint32_t interface)
  */
 const char *Logging::WiFiFunctionName(const uint32_t function)
 {
-    return (Mapping::GetStringValue(Mapping::WiFiFunctions, function));
+    return (Mapping::GetStringValue(Mapping::WiFiFunctions, static_cast<int32_t>(function)));
 }
 
 /**
@@ -709,7 +709,7 @@ const char *Logging::WiFiFunctionName(const uint32_t function)
  */
 const char *Logging::SystemFunctionName(const uint32_t function)
 {
-    return (Mapping::GetStringValue(Mapping::SystemFunctions, function));
+    return (Mapping::GetStringValue(Mapping::SystemFunctions, static_cast<int32_t>(function)));
 }
 
 /**
@@ -723,7 +723,7 @@ const char *Logging::SystemFunctionName(const uint32_t function)
  */
 const char *Logging::BluetoothFunctionName(const uint32_t function)
 {
-    return (Mapping::GetStringValue(Mapping::BluetoothFunctions, function));
+    return (Mapping::GetStringValue(Mapping::BluetoothFunctions, static_cast<int32_t>(function)));
 }
 
 /**
@@ -737,7 +737,7 @@ const char *Logging::BluetoothFunctionName(const uint32_t function)
  */
 const char *Logging::TransportFunctionName(const uint32_t function)
 {
-    return (Mapping::GetStringValue(Mapping::TransportFunctions, function));
+    return (Mapping::GetStringValue(Mapping::TransportFunctions, static_cast<int32_t>(function)));
 }
 
 /**
@@ -785,7 +785,7 @@ const char *Logging::FunctionName(const uint32_t interface, const uint32_t funct
  */
 const char *Logging::StatusCodeName(const uint32_t code)
 {
-    return (Mapping::GetStringValue(Mapping::StatusCodes, code));
+    return (Mapping::GetStringValue(Mapping::StatusCodes, static_cast<int32_t>(code)));
 }
 
 /**

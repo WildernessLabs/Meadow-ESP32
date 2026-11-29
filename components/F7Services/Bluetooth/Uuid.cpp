@@ -191,7 +191,7 @@ Uuid128::Uuid128(const char * const fromString)
 
     const auto len = strlen(fromString);
 
-    for (int i = len - 1; i >= 0; i--)
+    for (int i = static_cast<int>(len - 1); i >= 0; i--)
     {
         const char ch = fromString[i];
 

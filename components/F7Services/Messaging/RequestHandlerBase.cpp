@@ -240,7 +240,7 @@ void RequestHandlerBase::SendIntegerResult(const uint8_t interface, const uint32
     //  released with Utils::DeleteAndNullifyPointer, which frees with vPortFree (issue #163).
     //
     Esp32Messaging::IntegerResponse response = {};
-    response.Result = value;
+    response.Result = static_cast<int32_t>(value);
     const uint32_t payloadLength = Encoders::EncodedIntegerResponseBufferSize(&response);
     auto *payload = static_cast<uint8_t *>(pvPortMalloc(payloadLength));
 
