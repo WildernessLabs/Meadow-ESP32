@@ -555,55 +555,54 @@ spi_slave_transaction_t *SpiTransportProvider::ProcessTransportMessage(const Mes
     TRACE_MESSAGE("ProcessTransportMessage: Enter");
     spi_slave_transaction_t *newTransaction = nullptr;
     Message response;
-    switch (request->Function)
+    if (request->Function == Esp32Interfaces::Transport)
     {
-        case TransportFunction::SendResponse:
-            //
-            //  This is encoded into _txBuffer by value, so it lives on the stack and cannot fail to allocate.
-            //
-            memset(static_cast<void *>(&response), 0, sizeof(response));
-            response.MessageType = MessageTypes::Transport | MessageTypes::Ack;
-            response.Interface = Esp32Interfaces::Transport;
-            response.Function = TransportFunction::SendResponse;
-            response.StatusCode = StatusCodes::CompletedOk;
-            response.MessageID = request->MessageID;
-            if (OutboundMessageQueueLength() > 0)
+        //
+        //  This is encoded into _txBuffer by value, so it lives on the stack and cannot fail to allocate.
+        //
+        memset(static_cast<void *>(&response), 0, sizeof(response));
+        response.MessageType = MessageTypes::Transport | MessageTypes::Ack;
+        response.Interface = Esp32Interfaces::Transport;
+        response.Function = TransportFunction::SendResponse;
+        response.StatusCode = StatusCodes::CompletedOk;
+        response.MessageID = request->MessageID;
+        if (OutboundMessageQueueLength() > 0)
+        {
+            _outboundMessage = GetOutboundMessage();
+            if (_outboundMessage)
             {
-                _outboundMessage = GetOutboundMessage();
-                if (_outboundMessage)
-                {
-                    _outboundMessage->PacketOffset = 0; // Initial state for the packet.
-                    _outboundMessage->PacketLength = 0;
+                _outboundMessage->PacketOffset = 0; // Initial state for the packet.
+                _outboundMessage->PacketLength = 0;
 
-                    TRACE_MESSAGE("%s", "");
-                    TRACE_MESSAGE("Preparing to send message:");
-                    Logging::DumpMessage(COMPONENT_NAME, _outboundMessage);
-                    TRACE_MESSAGE("%s", "");
+                TRACE_MESSAGE("%s", "");
+                TRACE_MESSAGE("Preparing to send message:");
+                Logging::DumpMessage(COMPONENT_NAME, _outboundMessage);
+                TRACE_MESSAGE("%s", "");
 
-                    _currentState = SendingPacketDetails;
-                    response.PayloadLength = _outboundMessage->PayloadLength;
-                }
+                _currentState = SendingPacketDetails;
+                response.PayloadLength = _outboundMessage->PayloadLength;
             }
-            else
-            {
-                response.StatusCode = StatusCodes::NoMessagesWaiting;
-            }
-            newTransaction = CreateSpiTransaction(nullptr);
-            if (!Encoders::EncodeMessage(&response, _txBuffer, Message::MAXIMUM_SPI_FRAME_SIZE, true))
-            {
-                ERROR_MESSAGE("ProcessTransportMessage: the response could not be encoded; sending an empty frame.");
-            }
-            _currentState = SendingPacketDetails;
-            break;
-        default:
-            //
-            //  Say so to the STM32, as for any other message this does not expect.  The state is already
-            //  AcknowledgingPacket, so the next transaction takes the negative acknowledgement and then
-            //  waits for a packet (issue #232).
-            //
-            ERROR_MESSAGE("ProcessTransportMessage: Transport function %" PRIu32 " not recognised.", request->Function);
-            newTransaction = CreateTransportAcknowledgement(StatusCodes::UnexpectedData, MessageTypes::Nak);
-            break;
+        }
+        else
+        {
+            response.StatusCode = StatusCodes::NoMessagesWaiting;
+        }
+        newTransaction = CreateSpiTransaction(nullptr);
+        if (!Encoders::EncodeMessage(&response, _txBuffer, Message::MAXIMUM_SPI_FRAME_SIZE, true))
+        {
+            ERROR_MESSAGE("ProcessTransportMessage: the response could not be encoded; sending an empty frame.");
+        }
+        _currentState = SendingPacketDetails;
+    }
+    else
+    {
+        //
+        //  Say so to the STM32, as for any other message this does not expect.  The state is already
+        //  AcknowledgingPacket, so the next transaction takes the negative acknowledgement and then
+        //  waits for a packet (issue #232).
+        //
+        ERROR_MESSAGE("ProcessTransportMessage: Transport function %" PRIu32 " not recognised.", request->Function);
+        newTransaction = CreateTransportAcknowledgement(StatusCodes::UnexpectedData, MessageTypes::Nak);
     }
     TRACE_MESSAGE("ProcessTransportMessage: Exit");
     return (newTransaction);
