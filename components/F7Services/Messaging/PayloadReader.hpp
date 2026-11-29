@@ -122,12 +122,12 @@ public:
      *
      *  @return true if the payload was too short for what was read, or memory ran out.
      */
-    bool Failed() const;
+    [[nodiscard]] bool Failed() const;
 
     /**
      *  @brief Was a read refused because memory ran out, rather than because the payload was too short?
      *
      *  @return true if the failure was running out of memory.
      */
-    bool OutOfMemory() const;
+    [[nodiscard]] bool OutOfMemory() const;
 };

@@ -104,7 +104,7 @@ public:
     /**
      * @brief Get the characteristic declaration.
      */
-    const BluetoothCharacteristicDeclaration &GetDeclaration() const;
+    [[nodiscard]] const BluetoothCharacteristicDeclaration &GetDeclaration() const;
 
     /**
      * @brief Get the characteristic value.
@@ -114,7 +114,7 @@ public:
     /**
      * @brief Get the characteristic value.
      */
-    const BluetoothCharacteristicValue &GetValue() const;
+    [[nodiscard]] const BluetoothCharacteristicValue &GetValue() const;
 
     void AddDescriptor(BluetoothDescriptor *descriptor);
 

@@ -319,7 +319,7 @@ public:
     /**
      * @brief Get the Company Identifier.
      */
-    uint16_t GetCompanyIdentifier() const
+    [[nodiscard]] uint16_t GetCompanyIdentifier() const
     {
         return _companyIdentifier;
     }
@@ -327,7 +327,7 @@ public:
     /**
      * @brief Get the device name.
      */
-    const char *GetDeviceName() const
+    [[nodiscard]] const char *GetDeviceName() const
     {
         return (_deviceName);
     }

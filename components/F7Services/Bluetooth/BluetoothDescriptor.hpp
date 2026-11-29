@@ -87,7 +87,7 @@ public:
      * @return true If the UUID is 128 bits.
      * @return false If the UUID is 16 bits.
      */
-    bool Is128() const;
+    [[nodiscard]] bool Is128() const;
 
     /**
      * @brief 16-bit UUID for this descriptor.
@@ -114,7 +114,7 @@ public:
      *
      * @return Pointer to the value.  Ownership stays with the descriptor; the caller must not delete it.
      */
-    const uint8_t *GetValue() const
+    [[nodiscard]] const uint8_t *GetValue() const
     {
         return (Value);
     }
