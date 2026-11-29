@@ -212,7 +212,7 @@ public:
     template<typename MemberFunction> static const void *MemberFunctionAddress(const MemberFunction function)
     {
         const void *address = nullptr;
-        memcpy(&address, &function, sizeof(address));
+        memcpy(static_cast<void *>(&address), &function, sizeof(address));
         return (address);
     }
 
@@ -268,7 +268,7 @@ public:
     static void ReleaseOutboundQueue()
     {
         Message *queued = nullptr;
-        while (xQueueReceive(SpiTransportProvider::_outboundMessageQueueHandle, &queued, 0) == pdPASS)
+        while (xQueueReceive(SpiTransportProvider::_outboundMessageQueueHandle, static_cast<void *>(&queued), 0) == pdPASS)
         {
             Message::DeleteMessage(queued);
         }
@@ -292,7 +292,7 @@ public:
         for (UBaseType_t index = 0; index < waiting; index++)
         {
             Message *queued = nullptr;
-            if (xQueueReceive(SpiTransportProvider::_outboundMessageQueueHandle, &queued, 0) == pdPASS)
+            if (xQueueReceive(SpiTransportProvider::_outboundMessageQueueHandle, static_cast<void *>(&queued), 0) == pdPASS)
             {
                 if ((found == nullptr) && (queued->MessageID == messageId))
                 {
@@ -300,7 +300,7 @@ public:
                 }
                 else
                 {
-                    xQueueSendToBack(SpiTransportProvider::_outboundMessageQueueHandle, &queued, 0);
+                    xQueueSendToBack(SpiTransportProvider::_outboundMessageQueueHandle, static_cast<const void *>(&queued), 0);
                 }
             }
         }

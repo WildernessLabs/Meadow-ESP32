@@ -111,7 +111,7 @@ void RequestHandlerBase::Task(void *pvParameters)
     while (true)
     {
         Message *message;
-        BaseType_t result = xQueueReceive(sender->_queueHandle, &message, portMAX_DELAY);
+        BaseType_t result = xQueueReceive(sender->_queueHandle, static_cast<void *>(&message), portMAX_DELAY);
         if ((result == pdTRUE) && (message != nullptr))
         {
             //
@@ -149,7 +149,7 @@ bool RequestHandlerBase::QueueEsp32Message(Message *message)
 {
     bool result = true;
     Logging::DumpMessage(COMPONENT_NAME, message);
-    if (xQueueSendToBack(_queueHandle, &message, 0) != pdPASS)
+    if (xQueueSendToBack(_queueHandle, static_cast<const void *>(&message), 0) != pdPASS)
     {
         Message::DeleteMessage(message);
         result = false;

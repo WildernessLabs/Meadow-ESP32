@@ -151,7 +151,7 @@ bool MockMessageDispatcher::QueueMessageForStm32(Message *message)
         QueueObserver(QueueObserverContext);
     }
 
-    if (xQueueSendToBack(_outboundMessageQueueHandle, &message, 0) != pdPASS)
+    if (xQueueSendToBack(_outboundMessageQueueHandle, static_cast<const void *>(&message), 0) != pdPASS)
     {
         ERROR_MESSAGE("Cannot queue message, dropping it.");
         Message::DeleteMessage(message);
@@ -211,7 +211,7 @@ Message *MockMessageDispatcher::GetOutboundMessage()
 
     if (uxQueueMessagesWaiting(_outboundMessageQueueHandle) > 0)
     {
-        if (xQueueReceive(_outboundMessageQueueHandle, &result, portMAX_DELAY) != pdTRUE)
+        if (xQueueReceive(_outboundMessageQueueHandle, static_cast<void *>(&result), portMAX_DELAY) != pdTRUE)
         {
             result = nullptr;
         }
