@@ -50,6 +50,26 @@ public:
     ~BluetoothDescriptor() override;
 
     /**
+     * @brief Deleted copy constructor to prevent copying.
+     */
+    BluetoothDescriptor(const BluetoothDescriptor &other) = delete;
+
+    /**
+     * @brief Deleted copy assignment operator to prevent assignment.
+     */
+    BluetoothDescriptor &operator=(const BluetoothDescriptor &other) = delete;
+
+    /**
+     * @brief Deleted move constructor to prevent moving.
+     */
+    BluetoothDescriptor(BluetoothDescriptor &&other) = delete;
+
+    /**
+     * @brief Deleted move assignment operator to prevent move assignment.
+     */
+    BluetoothDescriptor &operator=(BluetoothDescriptor &&other) = delete;
+
+    /**
      * @brief Set the Value descriptor.
      *
      * @param value Value to set the descriptor to.
@@ -114,24 +134,4 @@ private:
      * @brief Pointer to the block of memory holding the value.
      */
     uint8_t *Value;
-
-    /**
-     * @brief Deleted copy constructor to prevent copying.
-     */
-    BluetoothDescriptor(const BluetoothDescriptor &other) = delete;
-
-    /**
-     * @brief Deleted copy assignment operator to prevent assignment.
-     */
-    BluetoothDescriptor &operator=(const BluetoothDescriptor &other) = delete;
-
-    /**
-     * @brief Deleted move constructor to prevent moving.
-     */
-    BluetoothDescriptor(BluetoothDescriptor &&other) = delete;
-
-    /**
-     * @brief Deleted move assignment operator to prevent move assignment.
-     */
-    BluetoothDescriptor &operator=(BluetoothDescriptor &&other) = delete;
 };
