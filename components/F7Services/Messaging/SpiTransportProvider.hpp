@@ -253,10 +253,10 @@ public:
     /**
      *  @brief Default destructor.
      */
-    virtual ~SpiTransportProvider();
+    ~SpiTransportProvider() override;
 
-    /*
+    /**
      *  @brief Setup the SPI transport class.
      */
-    void Setup(MessageDispatcher *messageDispatcher);
+    void Setup(MessageDispatcher *messageDispatcher) override;
 };
