@@ -911,6 +911,7 @@ void SystemRequestHandler::ConfigureADC1()
     if (!_adc1Handle)
     {
         TRACE_MESSAGE("Initialising ADC1.");
+        // NOLINTNEXTLINE(bugprone-invalid-enum-default-initialization)
         adc_oneshot_unit_init_cfg_t adc_unit_config = {};
         adc_unit_config.unit_id = ADC_UNIT_1;
         if (adc_oneshot_new_unit(&adc_unit_config, &_adc1Handle) == ESP_OK)
