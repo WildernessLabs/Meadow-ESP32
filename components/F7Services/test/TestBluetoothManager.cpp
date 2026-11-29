@@ -427,7 +427,7 @@ TEST_CASE("GetCurrentValueForAttributeHandle copies no more than the capacity", 
     TEST_ASSERT_EQUAL(ESP_GATT_OK, manager.GetCurrentValueForAttributeHandle(valueHandle, 0, buffer, SHORT_CAPACITY, &length));
     TEST_ASSERT_EQUAL_UINT16(SHORT_CAPACITY, length);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(pattern, buffer, SHORT_CAPACITY);
-    for (uint16_t index = SHORT_CAPACITY; index < sizeof(buffer); index++)
+    for (size_t index = SHORT_CAPACITY; index < sizeof(buffer); index++)
     {
         TEST_ASSERT_EQUAL_HEX8_MESSAGE(GUARD, buffer[index], "A byte beyond the capacity was written.");
     }
