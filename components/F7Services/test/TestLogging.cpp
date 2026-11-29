@@ -11,6 +11,7 @@
 
 #include <cinttypes>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -380,10 +381,11 @@ static int CountingOutput(const char *format, va_list arguments)
         return (_capture.Previous(format, arguments));
     }
     body += strlen(BUFFER_TEST_COMPONENT) + 2;
-    char first = 0;
-    char last = 0;
-    unsigned count = 0;
-    const bool whole = (sscanf(body, "%c %u %c", &first, &count, &last) == 3) && (first == last) && ((first == 'A') || (first == 'B')) && (count < MESSAGES_PER_TASK);
+    const char first = body[0];
+    char *end = nullptr;
+    const unsigned long count = (first != '\0') ? strtoul(body + 1, &end, 10) : 0;
+    const char last = ((end != nullptr) && (end != body + 1) && (end[0] == ' ')) ? end[1] : '\0';
+    const bool whole = (first == last) && ((first == 'A') || (first == 'B')) && (count < MESSAGES_PER_TASK);
     taskENTER_CRITICAL(&_captureLock);
     _capture.Seen = _capture.Seen + 1;
     if (whole)
