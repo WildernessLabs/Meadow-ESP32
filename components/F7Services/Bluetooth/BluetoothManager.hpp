@@ -280,7 +280,7 @@ public:
     /**
      * @brief Construct a new Bluetooth Manager object
      */
-    BluetoothManager();
+    BluetoothManager() noexcept;
 
     /**
      * @brief Collection of services for this device.

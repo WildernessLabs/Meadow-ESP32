@@ -99,7 +99,7 @@ struct Uuid16
     }
 
     Uuid16();
-    Uuid16(uint16_t value);
+    Uuid16(uint16_t value) noexcept;
     Uuid16(const uint8_t *other);
 
     /**
@@ -164,10 +164,10 @@ struct Uuid16
     /**
      * @brief Primary Service UUID.
      */
-    static Uuid16 PrimaryService;
+    static const Uuid16 PrimaryService;
 
     /**
      * @brief Characteristic Declaration UUID.
      */
-    static Uuid16 CharacteristicDeclaration;
+    static const Uuid16 CharacteristicDeclaration;
 };

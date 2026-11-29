@@ -16,7 +16,7 @@
 /**
  * @brief Construct a new BluetoothPairing object.
  */
-BluetoothPairing::BluetoothPairing()
+BluetoothPairing::BluetoothPairing() noexcept
 {
     _mutex = Utils::RequireCreated(xSemaphoreCreateMutex(), "the Bluetooth pairing mutex");
 }

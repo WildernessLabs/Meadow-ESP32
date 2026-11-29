@@ -28,12 +28,12 @@
  *
  * @note This is the service at the top of each group.  It has the standard type of 0x2800.
  */
-Uuid16 Uuid16::PrimaryService = Uuid16(static_cast<uint16_t>(0x2800));
+const Uuid16 Uuid16::PrimaryService = Uuid16(static_cast<uint16_t>(0x2800));
 
 /**
  * @brief Characteristic declaration UUID for the Primary Service.
  */
-Uuid16 Uuid16::CharacteristicDeclaration = Uuid16(static_cast<uint16_t>(0x2803));
+const Uuid16 Uuid16::CharacteristicDeclaration = Uuid16(static_cast<uint16_t>(0x2803));
 
 /**
  * @brief Construct a new Uuid16 object (16-bit UUID).
@@ -45,7 +45,7 @@ Uuid16::Uuid16() = default;
  *
  * @param value Initial value for the UUID.
  */
-Uuid16::Uuid16(const uint16_t value)
+Uuid16::Uuid16(const uint16_t value) noexcept
 {
     memcpy(data, &value, 2);
 }
