@@ -33,7 +33,7 @@ public:
     /**
      *  @brief Default destructor.
      */
-    ~MockTransportProvider();
+    ~MockTransportProvider() = default;
 
     /*
      *  @brief Setup the SPI transport class.

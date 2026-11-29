@@ -243,7 +243,7 @@ public:
     /**
      *  @brief Default destructor for the logging system.
      */
-    ~Logging();
+    ~Logging() = default;
 
     /**
      * @brief Setup this class.

@@ -113,11 +113,6 @@ Logging::Logging()
     esp_log_level_set(Logging::COMPONENT_NAME, ESP_LOG_INFO);
 }
 
-/**
- *  @brief Default destructor for the logging system.
- */
-Logging::~Logging() = default;
-
 /*
  * ---------------------------------------------------------------------------
  *

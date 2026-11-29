@@ -192,9 +192,9 @@ public:
     Mapping();
 
     /**
-     *  @brief Default destructor for the logging system.
+     *  @brief Default destructor for the mapping system.
      */
-    ~Mapping();
+    ~Mapping() = default;
 
     /**
      *  @brief Get the integer ESP32 value equivalent to the specified STM32 value.

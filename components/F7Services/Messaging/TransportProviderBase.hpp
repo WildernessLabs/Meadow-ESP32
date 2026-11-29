@@ -125,7 +125,7 @@ protected:
     /**
      *  @brief Default destructor.
      */
-    ~TransportProviderBase();
+    ~TransportProviderBase() = default;
 
     /**
      *  @brief Get the number of messages in the outbound message queue.

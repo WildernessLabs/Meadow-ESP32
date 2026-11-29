@@ -480,11 +480,6 @@ Mapping::str_mapping_t Mapping::_wifiFunctionNames[] = {
  */
 Mapping::Mapping() = default;
 
-/**
- *  @brief Default destructor for the mapping system.
- */
-Mapping::~Mapping() = default;
-
 /*
  * ---------------------------------------------------------------------------
  *
