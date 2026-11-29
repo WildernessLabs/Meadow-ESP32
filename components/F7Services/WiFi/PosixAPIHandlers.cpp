@@ -1164,14 +1164,13 @@ uint8_t *WiFiRequestHandler::GetTcpOptionValue(const int name, const uint8_t * c
 
     if (length != nullptr)
     {
-        switch (name)
+        if (name == TCP_NODELAY)
         {
-            case TCP_NODELAY:
-                result = ExtractIntegerSocketOptionValue(optionValue, optionValueLength, length);
-                break;
-            default:
-                *length = 0;
-                break;
+            result = ExtractIntegerSocketOptionValue(optionValue, optionValueLength, length);
+        }
+        else
+        {
+            *length = 0;
         }
     }
 
