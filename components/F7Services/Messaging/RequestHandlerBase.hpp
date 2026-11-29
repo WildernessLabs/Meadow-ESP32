@@ -117,6 +117,26 @@ public:
     virtual ~RequestHandlerBase();
 
     /**
+     *  @brief Deleted copy constructor, a copy would share and then free the queue, task and owned storage twice.
+     */
+    RequestHandlerBase(const RequestHandlerBase &other) = delete;
+
+    /**
+     *  @brief Deleted copy assignment operator, a copy would share and then free the queue, task and owned storage twice.
+     */
+    RequestHandlerBase &operator=(const RequestHandlerBase &other) = delete;
+
+    /**
+     *  @brief Deleted move constructor, the handler's task holds a pointer to this object.
+     */
+    RequestHandlerBase(RequestHandlerBase &&other) = delete;
+
+    /**
+     *  @brief Deleted move assignment operator, the handler's task holds a pointer to this object.
+     */
+    RequestHandlerBase &operator=(RequestHandlerBase &&other) = delete;
+
+    /**
      *  @brief Setup the various properties for correct functioning of the request handler.
      */
     virtual void Setup();

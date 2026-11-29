@@ -60,7 +60,7 @@ MessageDispatcher::MessageDispatcher(TransportProviderBase * const transportProv
     //
     //  Instantiate all of the request handlers.
     //
-    _wifiRequestHandler = new WiFiRequestHandler(this); // cppcheck-suppress noCopyConstructor
+    _wifiRequestHandler = new WiFiRequestHandler(this);
     _wifiRequestHandler->Setup();
     _bluetoothRequestHandler = BluetoothRequestHandler::GetInstance(this);
     _systemRequestHandler = new SystemRequestHandler(this);

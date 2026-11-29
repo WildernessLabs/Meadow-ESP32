@@ -98,7 +98,7 @@ bool MockMessageDispatcher::QueueMessageForEsp32(Message *request)
         case Esp32Interfaces::WiFi:
             if (!_wifiRequestHandler)
             {
-                _wifiRequestHandler = new WiFiRequestHandler(this); // cppcheck-suppress noCopyConstructor
+                _wifiRequestHandler = new WiFiRequestHandler(this);
                 _wifiRequestHandler->Setup();
             }
             provider = dynamic_cast<RequestHandlerBase *>(_wifiRequestHandler);
