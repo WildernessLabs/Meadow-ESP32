@@ -1819,18 +1819,15 @@ StatusCodes::StatusCodes WiFiRequestHandler::RecvFrom(const Esp32Messaging::Recv
             Utils::DeleteAndNullifyPointer(sa);
             return (StatusCodes::EspOutOfMemory);
         }
+        int descriptor = -1;
+        if (FindSocket(request->SocketHandle, &descriptor))
+        {
+            response.Result = recvfrom(descriptor, response.Buffer, request->Length, mappedFlags, reinterpret_cast<struct sockaddr *>(sa), (sa == nullptr) ? NULL : &len);
+        }
         else
         {
-            int descriptor = -1;
-            if (FindSocket(request->SocketHandle, &descriptor))
-            {
-                response.Result = recvfrom(descriptor, response.Buffer, request->Length, mappedFlags, reinterpret_cast<struct sockaddr *>(sa), (sa == nullptr) ? NULL : &len);
-            }
-            else
-            {
-                response.Result = -1;
-                errno = EBADF;
-            }
+            response.Result = -1;
+            errno = EBADF;
         }
 
         if (response.Result < 0)
@@ -1856,10 +1853,7 @@ StatusCodes::StatusCodes WiFiRequestHandler::RecvFrom(const Esp32Messaging::Recv
                     Utils::DeleteAndNullifyPointer(sa);
                     return (StatusCodes::EspOutOfMemory);
                 }
-                else
-                {
-                    Encoders::EncodeSockAddr(&socketAddress, response.SourceAddress);
-                }
+                Encoders::EncodeSockAddr(&socketAddress, response.SourceAddress);
             }
             else
             {
@@ -3854,27 +3848,24 @@ void WiFiRequestHandler::PollSocket(void * const activePollPointer)
         ERROR_MESSAGE("PollSocket: Failed to allocate memory for message");
         return;
     }
+    memset(static_cast<void *>(message), 0, sizeof(Message));
+    message->Interface = Esp32Interfaces::WiFi;
+    message->Function = WiFiFunction::InterruptPollResponse;
+    message->MessageID = _messageDispatcher->GetNextMessageID();
+    message->PayloadLength = Encoders::EncodedInterruptPollResponseBufferSize(&response);
+    message->Payload = static_cast<uint8_t *>(pvPortMalloc(message->PayloadLength));
+    if (message->Payload == nullptr)
+    {
+        message->PayloadLength = 0;
+        message->StatusCode = StatusCodes::EspOutOfMemory;
+    }
     else
     {
-        memset(static_cast<void *>(message), 0, sizeof(Message));
-        message->Interface = Esp32Interfaces::WiFi;
-        message->Function = WiFiFunction::InterruptPollResponse;
-        message->MessageID = _messageDispatcher->GetNextMessageID();
-        message->PayloadLength = Encoders::EncodedInterruptPollResponseBufferSize(&response);
-        message->Payload = static_cast<uint8_t *>(pvPortMalloc(message->PayloadLength));
-        if (message->Payload == nullptr)
-        {
-            message->PayloadLength = 0;
-            message->StatusCode = StatusCodes::EspOutOfMemory;
-        }
-        else
-        {
-            Encoders::EncodeInterruptPollResponse(&response, message->Payload);
-            message->StatusCode = StatusCodes::CompletedOk;
-        }
-        message->MessageType = MessageTypes::Event;
-        _messageDispatcher->QueueMessageForStm32(message);
+        Encoders::EncodeInterruptPollResponse(&response, message->Payload);
+        message->StatusCode = StatusCodes::CompletedOk;
     }
+    message->MessageType = MessageTypes::Event;
+    _messageDispatcher->QueueMessageForStm32(message);
 
     TRACE_MESSAGE("PollSocket: Exit");
 }
