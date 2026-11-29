@@ -520,7 +520,7 @@ private:
     int GetHandleCount() const;
 
 public:
-    virtual ~BluetoothRequestHandler() override;
+    ~BluetoothRequestHandler() override;
 
     static BluetoothManager _manager;
 
