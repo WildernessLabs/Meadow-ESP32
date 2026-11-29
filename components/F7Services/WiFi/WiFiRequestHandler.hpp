@@ -1051,8 +1051,10 @@ private:
 
     /**
      * @brief Setup the socket value and length for calls to SetSockOpt.
+     *
+     *  On nullptr, errorNumber holds the errno to report; it is left alone otherwise.
      */
-    static uint8_t *GetSocketOptionValue(int name, const uint8_t *optionValue, uint32_t optionValueLength, socklen_t *length);
+    static uint8_t *GetSocketOptionValue(int name, const uint8_t *optionValue, uint32_t optionValueLength, socklen_t *length, int *errorNumber);
 
     /**
      * @brief Setup the TCP value and length for calls to SetSockOpt.

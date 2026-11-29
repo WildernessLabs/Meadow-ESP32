@@ -9,6 +9,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <utility>
 
 #include "WiFiRequestHandler.hpp"
@@ -1041,11 +1042,24 @@ uint8_t *WiFiRequestHandler::ExtractIntegerSocketOptionValue(const uint8_t * con
  * @param length
  *      Pointer to a socklen_t object to take the length of the option value.
  *
+ * @param errorNumber
+ *      Set to the errno to report when the option value is refused: EDOM for a timeout lwIP
+ *      cannot hold.  Left alone otherwise.
+ *
  * @return uint8_t *
- *      Pointer the the decoded option value.
+ *      Pointer the the decoded option value, or nullptr if it was refused or the option is not
+ *      supported.
  */
-uint8_t *WiFiRequestHandler::GetSocketOptionValue(const int name, const uint8_t * const optionValue, const uint32_t optionValueLength, socklen_t * const length)
+uint8_t *WiFiRequestHandler::GetSocketOptionValue(const int name, const uint8_t * const optionValue, const uint32_t optionValueLength, socklen_t * const length, int * const errorNumber)
 {
+    //
+    //  POSIX limits tv_usec to less than a second.  lwIP turns the timeout into milliseconds in a
+    //  long, tv_sec * 1000 + tv_usec / 1000, so tv_sec must leave room for the 999 milliseconds
+    //  tv_usec can add.
+    //
+    constexpr uint32_t MICROSECONDS_PER_SECOND = 1000000;
+    constexpr auto MAXIMUM_TIMEOUT_SECONDS = static_cast<uint32_t>((std::numeric_limits<long>::max() - 999) / 1000);
+
     TRACE_MESSAGE("GetSocketOptionValue: Enter");
 
     uint8_t *result = nullptr;
@@ -1067,11 +1081,21 @@ uint8_t *WiFiRequestHandler::GetSocketOptionValue(const int name, const uint8_t 
                         }
                         else
                         {
-                            value->tv_sec = tv->TvSec;
-                            value->tv_usec = tv->TvUsec;
+                            if ((tv->TvUsec >= MICROSECONDS_PER_SECOND) || (tv->TvSec > MAXIMUM_TIMEOUT_SECONDS))
+                            {
+                                TRACE_MESSAGE("GetSocketOptionValue: Timeout of %" PRIu32 " s and %" PRIu32 " us refused", tv->TvSec, tv->TvUsec);
+                                *length = 0;
+                                *errorNumber = EDOM;
+                                Utils::DeleteAndNullifyPointer(value);
+                            }
+                            else
+                            {
+                                value->tv_sec = tv->TvSec;
+                                value->tv_usec = static_cast<suseconds_t>(tv->TvUsec);
+                                result = reinterpret_cast<uint8_t *>(value);
+                                *length = sizeof(struct timeval);
+                            }
                             Utils::DeleteAndNullifyPointer(tv);
-                            result = reinterpret_cast<uint8_t *>(value);
-                            *length = sizeof(struct timeval);
                         }
                     }
                 }
@@ -1169,6 +1193,7 @@ StatusCodes::StatusCodes WiFiRequestHandler::SetSockOpt(const Esp32Messaging::Se
     void *optionValue = nullptr;
     socklen_t optionLength = 0;
     int32_t level = 0;
+    int optionError = ENOPROTOOPT;
 
     if (Mapping::GetEspValue(Mapping::SocketLevel, request->Level, &level) < 0)
     {
@@ -1190,7 +1215,7 @@ StatusCodes::StatusCodes WiFiRequestHandler::SetSockOpt(const Esp32Messaging::Se
             switch (level)
             {
                 case SOL_SOCKET:
-                    optionValue = GetSocketOptionValue(optionName, request->OptionValue, request->OptionValueLength, &optionLength);
+                    optionValue = GetSocketOptionValue(optionName, request->OptionValue, request->OptionValueLength, &optionLength, &optionError);
                     break;
                 case IPPROTO_TCP:
                     optionValue = GetTcpOptionValue(optionName, request->OptionValue, request->OptionValueLength, &optionLength);
@@ -1222,10 +1247,11 @@ StatusCodes::StatusCodes WiFiRequestHandler::SetSockOpt(const Esp32Messaging::Se
             {
                 //
                 //  GetSocketOptionValue/GetTcpOptionValue return nullptr for a recognised but
-                //  unimplemented option, or an unsupported level.
+                //  unimplemented option, or an unsupported level, which is ENOPROTOOPT, and for
+                //  a value they refuse, which GetSocketOptionValue reports in optionError.
                 //
                 response.Result = -1;
-                response.ResponseErrno = Mapping::NuttxErrno(ENOPROTOOPT);
+                response.ResponseErrno = Mapping::NuttxErrno(optionError);
             }
         }
     }
