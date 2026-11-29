@@ -98,7 +98,7 @@ private:
     /**
      *  @brief Destructor for the Message Dispatcher.
      */
-    ~MessageDispatcher();
+    ~MessageDispatcher() = default;
 
 public:
     /**

@@ -34,11 +34,6 @@ ProgressiveDelay::ProgressiveDelay()
 }
 
 /**
- * @brief Destroy the Progressive Delay object
- */
-ProgressiveDelay::~ProgressiveDelay() = default;
-
-/**
  * @brief Restart the Progressive Delay from the start of the list of delay periods.
  */
 void ProgressiveDelay::Restart()

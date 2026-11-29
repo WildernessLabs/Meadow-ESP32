@@ -56,11 +56,6 @@ TransportProviderBase::TransportProviderBase()
     _outboundMessageQueueMutex = Utils::RequireCreated(xSemaphoreCreateMutex(), "the outbound message queue mutex");
 }
 
-/**
- *  @brief Default destructor.
- */
-TransportProviderBase::~TransportProviderBase() = default;
-
 /*
  * ----------------------------------------------------------------------------
  *

@@ -68,11 +68,6 @@ MessageDispatcher::MessageDispatcher(TransportProviderBase * const transportProv
     xEventGroupSetBits(_handlersReady, HANDLERS_READY_BIT);
 }
 
-/**
- *  @brief Default destructor.
- */
-MessageDispatcher::~MessageDispatcher() = default;
-
 /* ---------------------------------------------------------------------------
  *
  *                              Methods

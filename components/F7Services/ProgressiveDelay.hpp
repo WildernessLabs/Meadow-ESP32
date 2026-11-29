@@ -32,7 +32,7 @@ public:
     /**
      * @brief Destroy the Progressive Delay object
      */
-    ~ProgressiveDelay();
+    ~ProgressiveDelay() = default;
 
     /**
      * @brief Restart the Progressive Delay

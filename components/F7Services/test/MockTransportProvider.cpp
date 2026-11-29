@@ -17,11 +17,6 @@ const char *MockTransportProvider::COMPONENT_NAME = "MockTransportProvider";
 MockTransportProvider::MockTransportProvider() = default;
 
 /**
- *  @brief Default destructor for the Mock transport provider.
- */
-MockTransportProvider::~MockTransportProvider() = default;
-
-/**
  *  @brief Setup the Mock transport provider.
  *
  *  @param messageDispatcher
