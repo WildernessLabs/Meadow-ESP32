@@ -33,12 +33,7 @@ public:
     /**
      *  @brief Default destructor.
      */
-    ~MockTransportProvider() = default;
-
-    /*
-     *  @brief Setup the SPI transport class.
-     */
-    void Setup(MessageDispatcher *messageDispatcher);
+    ~MockTransportProvider() override = default;
 
     /**
      *  @brief Get the number of messages waiting to be sent to the STM32.
@@ -50,7 +45,7 @@ public:
      *
      *  @return Number of messages in the outbound queue, -1 if it cannot be read.
      */
-    static int OutboundMessageQueueLength();
+    using TransportProviderBase::OutboundMessageQueueLength;
 
     /**
      *  @brief Get the next message waiting to be sent to the STM32.
