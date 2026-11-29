@@ -176,7 +176,7 @@ public:
     /**
      *  @brief Public destructor.
      */
-    virtual ~SystemRequestHandler() override;
+    ~SystemRequestHandler() override;
 
     /**
      *  @brief Perform any class level setup.
