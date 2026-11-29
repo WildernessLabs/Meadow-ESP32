@@ -51,9 +51,7 @@ IMessageDispatcher *RequestHandlerBase::_messageDispatcher = nullptr;
 /**
  *  @brief Constructor for the RequestHandlerBase class.
  */
-RequestHandlerBase::RequestHandlerBase() : _queueHandle(nullptr), _taskHandle(nullptr)
-{
-}
+RequestHandlerBase::RequestHandlerBase() = default;
 
 /**
  *  @brief Create a new request handler object and ensure that
