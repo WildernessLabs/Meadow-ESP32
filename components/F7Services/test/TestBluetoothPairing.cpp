@@ -673,7 +673,7 @@ TEST_CASE("BluetoothPairing accepts only the reply that is due", CLASS_OF_TESTS)
 TEST_CASE("BluetoothPairing keeps each bonded client's subscriptions", CLASS_OF_TESTS)
 {
     BluetoothPairing pairing;
-    const std::vector<BluetoothPairing::ClientConfiguration> configurations = {{0x002b, 0x0001}, {0x002e, 0x0000}, {0x0031, 0x0002}};
+    const std::vector<BluetoothPairing::ClientConfiguration> configurations = {{.Handle = 0x002b, .Value = 0x0001}, {.Handle = 0x002e, .Value = 0x0000}, {.Handle = 0x0031, .Value = 0x0002}};
     pairing.SaveClientConfigurations(CLIENT, configurations);
 
     std::vector<BluetoothPairing::ClientConfiguration> kept = pairing.GetClientConfigurations(CLIENT);
@@ -687,7 +687,7 @@ TEST_CASE("BluetoothPairing keeps each bonded client's subscriptions", CLASS_OF_
     //
     //  A client that leaves with nothing switched on has nothing kept.
     //
-    pairing.SaveClientConfigurations(CLIENT, {{0x002b, 0x0000}});
+    pairing.SaveClientConfigurations(CLIENT, {{.Handle = 0x002b, .Value = 0x0000}});
     TEST_ASSERT_EQUAL(0, pairing.GetClientConfigurations(CLIENT).size());
 
     pairing.SaveClientConfigurations(CLIENT, configurations);
