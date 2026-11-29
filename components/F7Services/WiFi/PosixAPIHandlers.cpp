@@ -1607,29 +1607,32 @@ StatusCodes::StatusCodes WiFiRequestHandler::SendTo(const Esp32Messaging::SendTo
                 destinationUsable = false;
                 destinationErrno = EFAULT;
             }
-            else if (family != AF_INET)
-            {
-                //
-                //  A destination was supplied but names an address family this handler
-                //  cannot decode.  Socket() refuses to create anything but an AF_INET
-                //  socket, so this can only happen for a malformed request.
-                //
-                destinationUsable = false;
-                destinationErrno = EAFNOSUPPORT;
-            }
             else
             {
-                sa.sin_family = static_cast<unsigned char>(static_cast<uint32_t>(family) & 0xffU);
+                if (family != AF_INET)
+                {
+                    //
+                    //  A destination was supplied but names an address family this handler
+                    //  cannot decode.  Socket() refuses to create anything but an AF_INET
+                    //  socket, so this can only happen for a malformed request.
+                    //
+                    destinationUsable = false;
+                    destinationErrno = EAFNOSUPPORT;
+                }
+                else
+                {
+                    sa.sin_family = static_cast<unsigned char>(static_cast<uint32_t>(family) & 0xffU);
 
-                sa.sin_port = socketAddress->Port;
-                memcpy(&sa.sin_addr, &socketAddress->Ip4Address, sizeof(sa.sin_addr));
-                sa.sin_len = sizeof(sa);
-                psa = reinterpret_cast<struct sockaddr *>(&sa);
-                lenSa = sizeof(sa);
-                TRACE_MESSAGE("SendTo: Connecting socket: %" PRIi32, request->SocketHandle);
-                TRACE_MESSAGE("SendTo: Family: %" PRIi32, static_cast<int32_t>(sa.sin_family));
-                TRACE_MESSAGE("SendTo: IP address: %s", Utils::Ipv4AddressToString(sa.sin_addr.s_addr).c_str());
-                TRACE_MESSAGE("SendTo: Port: %" PRIi32, static_cast<int32_t>(ntohs(sa.sin_port)));
+                    sa.sin_port = socketAddress->Port;
+                    memcpy(&sa.sin_addr, &socketAddress->Ip4Address, sizeof(sa.sin_addr));
+                    sa.sin_len = sizeof(sa);
+                    psa = reinterpret_cast<struct sockaddr *>(&sa);
+                    lenSa = sizeof(sa);
+                    TRACE_MESSAGE("SendTo: Connecting socket: %" PRIi32, request->SocketHandle);
+                    TRACE_MESSAGE("SendTo: Family: %" PRIi32, static_cast<int32_t>(sa.sin_family));
+                    TRACE_MESSAGE("SendTo: IP address: %s", Utils::Ipv4AddressToString(sa.sin_addr.s_addr).c_str());
+                    TRACE_MESSAGE("SendTo: Port: %" PRIi32, static_cast<int32_t>(ntohs(sa.sin_port)));
+                }
             }
         }
 
