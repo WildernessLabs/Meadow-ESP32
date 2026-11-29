@@ -1,0 +1,30 @@
+name: clang-tidy
+
+on:
+  repository_dispatch:
+  push:
+    branches: [ develop ]
+  pull_request:
+    branches: [ develop ]
+
+jobs:
+  clang-tidy:
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout source code
+      uses: actions/checkout@v7
+
+    #
+    #   clang-tidy-ci.sh configures both projects for their compile commands and fails if
+    #   clang-tidy reports any issue, or cannot parse a file.
+    #
+    - name: Run clang-tidy
+      run: docker run --rm -v $PWD:/project -w /project espressif/idf:release-v6.1 ./clang-tidy-ci.sh
+      id: clang-tidy
+
+    - name: Show the exit code
+      run: echo "The exit code was ${{ steps.clang-tidy.outputs.result }}"
