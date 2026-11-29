@@ -340,7 +340,7 @@ private:
     /**
      *  @brief Get a copy of the data from the most recent disconnection.
      */
-    wifi_event_sta_disconnected_t GetDisconnectData() const;
+    [[nodiscard]] wifi_event_sta_disconnected_t GetDisconnectData() const;
 
     /**
      *  @brief Network Interface Handle for the board when running in station mode

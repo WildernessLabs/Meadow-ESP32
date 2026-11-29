@@ -261,7 +261,7 @@ private:
     /**
      * @brief Start the Bluetooth stack.
      */
-    bool StartBluetoothService() const;
+    [[nodiscard]] bool StartBluetoothService() const;
 
     /**
      * @brief Tell Start() whether the asynchronous part of starting the service succeeded.
@@ -514,10 +514,10 @@ private:
     esp_ble_adv_data_t *GetAdvertisingData();
     esp_ble_adv_data_t *GetScanResponseData();
     esp_ble_adv_params_t *GetAdvertisingParameters();
-    uint16_t GetAttributeTableLength() const;
+    [[nodiscard]] uint16_t GetAttributeTableLength() const;
     void GenerateAdvertisingData();
     void GenerateAttributeTable();
-    int GetHandleCount() const;
+    [[nodiscard]] int GetHandleCount() const;
 
 public:
     ~BluetoothRequestHandler() override;

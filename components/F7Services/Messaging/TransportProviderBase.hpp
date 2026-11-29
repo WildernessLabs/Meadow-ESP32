@@ -59,7 +59,7 @@ public:
 
     void SetControlSignalMessage(const ControlMessageType messageType);
 
-    TickType_t GetControlSignalDelay() const;
+    [[nodiscard]] TickType_t GetControlSignalDelay() const;
 
     void SetControlSignalDelay(const TickType_t delay);
 

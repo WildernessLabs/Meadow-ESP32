@@ -171,7 +171,7 @@ public:
      *
      * @return The value for ESP_BLE_SM_AUTHEN_REQ_MODE.
      */
-    esp_ble_auth_req_t AuthenticationRequirement() const;
+    [[nodiscard]] esp_ble_auth_req_t AuthenticationRequirement() const;
 
     /**
      * @brief Whether the stack should refuse a pairing that does not meet AuthenticationRequirement().
@@ -182,14 +182,14 @@ public:
      *
      * @return The value for ESP_BLE_SM_ONLY_ACCEPT_SPECIFIED_SEC_AUTH.
      */
-    uint8_t OnlyAcceptSpecifiedAuthentication() const;
+    [[nodiscard]] uint8_t OnlyAcceptSpecifiedAuthentication() const;
 
     /**
      * @brief Level of security to ask for when EncryptOnConnect is set.
      *
      * @return ESP_BLE_SEC_ENCRYPT_MITM when Mitm is set, ESP_BLE_SEC_ENCRYPT_NO_MITM otherwise.
      */
-    esp_ble_sec_act_t EncryptionLevel() const;
+    [[nodiscard]] esp_ble_sec_act_t EncryptionLevel() const;
 
     /**
      * @brief Does an attribute with this permission need a pairing protected against a man in the middle?

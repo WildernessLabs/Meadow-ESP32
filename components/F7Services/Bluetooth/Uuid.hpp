@@ -28,7 +28,7 @@ struct Uuid128
     Uuid128();
     Uuid128(const uint8_t *other);
 
-    std::string ToString() const;
+    [[nodiscard]] std::string ToString() const;
 
     /**
      * @brief Construct a new Uuid128 object (copy constructor)
@@ -154,7 +154,7 @@ struct Uuid16
      *
      * @return uint16_t Value held in the data array.
      */
-    uint16_t ToUint16() const
+    [[nodiscard]] uint16_t ToUint16() const
     {
         // clang-format off
         return (*(reinterpret_cast<const uint16_t *>(data)));
