@@ -6,6 +6,7 @@
 
 #include "sdkconfig.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cinttypes>
 #include <cstdint>
@@ -216,10 +217,36 @@ public:
      */
     static bool StationInformationIsEmpty(const WiFiRequestHandler *handler)
     {
-        const wifi_event_sta_connected_t emptyAccessPoint = {};
-        const esp_netif_ip_info_t emptyIp = {};
         MutexLock lock(WiFiRequestHandler::EventStateMutex());
-        return ((memcmp(&handler->_apInformation, &emptyAccessPoint, sizeof(emptyAccessPoint)) == 0) && (memcmp(&handler->_ipInformation, &emptyIp, sizeof(emptyIp)) == 0));
+        return (AccessPointInformationIsEmpty(handler->_apInformation) && IpInformationIsEmpty(handler->_ipInformation));
+    }
+
+    /**
+     * @brief Whether every member of the access point information is zero.
+     *
+     * The members are checked one by one: wifi_event_sta_connected_t ends in padding, whose
+     * value is unspecified, so a memcmp of the whole structure can report a difference that
+     * is not there.
+     *
+     * @param information Access point information to check.
+     * @return true if every member is zero.
+     */
+    static bool AccessPointInformationIsEmpty(const wifi_event_sta_connected_t &information)
+    {
+        const bool ssidIsEmpty = std::ranges::all_of(information.ssid, [](const uint8_t value) { return (value == 0); });
+        const bool bssidIsEmpty = std::ranges::all_of(information.bssid, [](const uint8_t value) { return (value == 0); });
+        return (ssidIsEmpty && bssidIsEmpty && (information.ssid_len == 0) && (information.channel == 0) && (information.authmode == WIFI_AUTH_OPEN) && (information.aid == 0));
+    }
+
+    /**
+     * @brief Whether every address in the IP information is zero.
+     *
+     * @param information IP information to check.
+     * @return true if the address, netmask and gateway are all zero.
+     */
+    static bool IpInformationIsEmpty(const esp_netif_ip_info_t &information)
+    {
+        return ((information.ip.addr == 0) && (information.netmask.addr == 0) && (information.gw.addr == 0));
     }
 
     /**
