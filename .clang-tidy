@@ -44,6 +44,10 @@
 #                                          have it.
 #   modernize-return-braced-init-list      Turned off by choice; with the project's return (value);
 #                                          style the braced form reads as return ({...});.
+#   modernize-avoid-variadic-functions     Logging is printf-style (Logging::Error and the
+#                                          others take a format and ...), by design.  Newer
+#                                          clang-tidy only (CLion's); esp-clang 21 does not
+#                                          have it.
 #
 #   readability-implicit-bool-conversion stays on, but allows if (pointer), which the code
 #   uses throughout.
@@ -69,7 +73,8 @@ Checks: >
   -readability-function-cognitive-complexity,
   -readability-trailing-comma,
   -bugprone-signed-bitwise,
-  -modernize-return-braced-init-list
+  -modernize-return-braced-init-list,
+  -modernize-avoid-variadic-functions
 
 WarningsAsErrors: ''
 
