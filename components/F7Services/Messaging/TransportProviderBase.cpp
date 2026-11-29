@@ -109,7 +109,7 @@ Message *TransportProviderBase::GetOutboundMessage()
     {
         if (uxQueueMessagesWaiting(_outboundMessageQueueHandle) > 0)
         {
-            if (xQueueReceive(_outboundMessageQueueHandle, &result, portMAX_DELAY) != pdTRUE)
+            if (xQueueReceive(_outboundMessageQueueHandle, static_cast<void *>(&result), portMAX_DELAY) != pdTRUE)
             {
                 result = nullptr;
             }
@@ -133,7 +133,7 @@ Message *TransportProviderBase::GetOutboundMessage()
 void TransportProviderBase::DumpMessageAtHeadOfQueue()
 {
     Message *message;
-    if (xQueuePeek(_outboundMessageQueueHandle, &(message), static_cast<TickType_t>(10)) == pdTRUE)
+    if (xQueuePeek(_outboundMessageQueueHandle, static_cast<void *>(&message), static_cast<TickType_t>(10)) == pdTRUE)
     {
         Logging::DumpMessage(COMPONENT_NAME, message);
     }
@@ -222,7 +222,7 @@ bool TransportProviderBase::QueueMessageForStm32(Message *message)
     {
         if (xSemaphoreTake(_outboundMessageQueueMutex, portMAX_DELAY) == pdTRUE)
         {
-            result = (xQueueSendToBack(_outboundMessageQueueHandle, &message, 0) == pdPASS);
+            result = (xQueueSendToBack(_outboundMessageQueueHandle, static_cast<const void *>(&message), 0) == pdPASS);
             queueDepth = uxQueueMessagesWaiting(_outboundMessageQueueHandle);
             xSemaphoreGive(_outboundMessageQueueMutex);
         }
