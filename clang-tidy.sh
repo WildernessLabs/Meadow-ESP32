@@ -9,7 +9,9 @@
 #   clang-tidy reads the compile commands of a build, so build first: the test build covers
 #   components/F7Services and the tests, the main build adds main/.  The database clang-tidy
 #   reads is made from those in build/clang-tidy-database, and remade whenever a build has
-#   changed them.
+#   changed them.  A warning is given when the build databases look out of date: a source
+#   file that none of them lists, or a CMakeLists.txt, sdkconfig or idf_component.yml changed
+#   since a build wrote them.  Build again to bring them up to date.
 #
 
 scriptdir="$( cd "$(dirname "$0")" ; pwd -P )"
@@ -140,6 +142,68 @@ if [ ! -f "$DATABASE" ] || [ "$MAKE_DATABASE" -nt "$DATABASE" ]; then
 fi
 if $REMAKE_DATABASE; then
     python3 "$MAKE_DATABASE" --root "$scriptdir" --output "$DATABASE_DIR" $INPUTS || exit 1
+fi
+
+#
+#   The build databases are only rewritten by a build, so they go out of date when the build
+#   files change or a source is added (components/F7Services finds its sources with
+#   GLOB_RECURSE, which needs CMake to run again).  Warn about either; the check is a warning
+#   only, as switching branches also makes files newer.
+#
+#   Only tracked files are compared (sdkconfig itself is written by the build), and each only
+#   with the builds that use it: test/ with the test build, the rest of the project with the
+#   main build, and components/ with both.
+#
+STALE_FILES=$(cd "$scriptdir" && git ls-files -- '*CMakeLists.txt' '*sdkconfig*' '*idf_component.yml' 2> /dev/null \
+    | while IFS= read -r file
+    do
+        case "$file" in
+            (test/*) builds="test/build" ;;
+            (components/*) builds="test/build build" ;;
+            (*) builds="build" ;;
+        esac
+        for build in $builds
+        do
+            if [ -f "$build/compile_commands.json" ] && [ "$file" -nt "$build/compile_commands.json" ]; then
+                echo "$file"
+                break
+            fi
+        done
+    done | sort -u)
+
+MISSING_SOURCES=$(cd "$scriptdir" && find components/F7Services main test/main -type f -name '*.cpp' 2> /dev/null \
+    | python3 -c '
+import json, os, sys
+root = sys.argv[1]
+listed = set(os.path.realpath(e["file"]) for e in json.load(open(sys.argv[2])))
+for line in sys.stdin:
+    path = line.strip()
+    if os.path.realpath(os.path.join(root, path)) not in listed:
+        print(path)
+' "$scriptdir" "$DATABASE" | sort)
+
+#
+#   Print a heading and up to ten entries of a newline separated list, if it is not empty.
+#
+PrintList()
+{
+    if [ -n "$2" ]; then
+        echo "$1"
+        echo "$2" | head -10 | sed 's/^/  /'
+        local count
+        count=$(echo "$2" | wc -l)
+        if [ "$count" -gt 10 ]; then
+            echo "  ... and $(( count - 10 )) more"
+        fi
+    fi
+}
+
+if [ -n "$STALE_FILES" ] || [ -n "$MISSING_SOURCES" ]; then
+    echo "Warning: the build compile databases may be out of date."
+    PrintList "Changed since the last build:" "$STALE_FILES"
+    PrintList "Sources the builds do not list, so not checked:" "$MISSING_SOURCES"
+    echo "Build again, for example (cd test && ./build.sh --build), if the results look wrong."
+    echo ""
 fi
 
 #
