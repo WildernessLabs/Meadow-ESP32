@@ -1,9 +1,14 @@
 # Test Automation Plan
 
 Planning notes for automating the MeadowComms unit test suite. The build, run and
-debug scripts described here are in the repository, and the emulated tier runs in CI.
-What remains are the firmware changes listed towards the end and the hardware tier.
-For how to use the scripts see [Testing](Testing.md).
+debug scripts described here are in the repository, the emulated tier (including the
+core dump sequence) runs in CI, and `test/run-tests.sh --hardware` drives the same menu
+on a board. What remains are the firmware changes listed towards the end. For how to use
+the scripts see [Testing](Testing.md), which is the current reference.
+
+This is a record of how the automation was planned and verified, so the counts, line
+numbers and versions below are those of September 2026. The project has since moved to
+ESP-IDF 6.1 and littlefs 1.23.1, and the suite has grown to about 360 test cases.
 
 **Verification status (15 September 2026).** The emulated and hardware tiers have
 both been exercised end to end. Results are recorded inline and marked **Verified**;
@@ -26,11 +31,11 @@ make that practical.
 
 | Item | Status |
 |---|---|
-| Test cases | 39, across 7 tags |
+| Test cases | 39, across 7 tags, when planned; about 360 now |
 | Test entry point | `test/main/unit_tests.c` → `unity_run_menu()` |
 | Build and flash | `test/build.sh` (same options as the main build script) |
-| Existing automation | `test/SupportScripts/WriteNumberCharacteristicSoakTest.py` (BLE peer, not a test runner) |
-| CI | `build.yml`, `run-code-checks.yml` and `unit-tests.yml` — the last runs the emulated tests |
+| Automation | `test/run-tests.sh` and `test/SupportScripts/TestRunner.py`, which also start the Bluetooth clients |
+| CI | `build.yml`, `run-code-checks.yml`, `clang-tidy.yml` and `unit-tests.yml` — the last runs the emulated tests |
 
 ## Build Prerequisites
 
@@ -175,7 +180,8 @@ The fix is in `FileSystem::Mount()`, which now refuses to register a partition t
 already mounted so the faulty path is never entered. It was deliberately not applied to
 the component itself: `managed_components/` is fetched from the component registry and
 a local edit there would be lost the next time dependencies are resolved. The upstream
-defect is still present in `joltwallet/littlefs` 1.5.5 and is worth reporting.
+defect was present in `joltwallet/littlefs` 1.5.5 and is worth reporting; the guard in
+`FileSystem::Mount()` stays with 1.23.1.
 
 `Mount failure when already mounted` was strengthened at the same time. It previously
 documented the broken behaviour as expected and asserted nothing about the mount
@@ -333,8 +339,9 @@ These move complexity out of the runner and into the tests, where it belongs.
 | Bespoke script | Roughly 150 lines: shell out to `build.sh`, open the transport, drive the menu, parse results. No new dependencies, and there is precedent in `test/SupportScripts/`. |
 
 The bespoke route was taken. `TestRunner.py` handles the prompt protocol, reboot
-detection, timeouts and JUnit output for both transports in a little over 250 lines,
-and adds no dependency beyond pyserial, which is already present. `pytest-embedded`
+detection, timeouts and JUnit output for both transports, and adds no dependency beyond
+pyserial, which is already present (the Bluetooth clients it starts need Bleak; see
+[Testing](Testing.md#bluetooth-clients)). `pytest-embedded`
 remains the better answer if multi-stage tests or hardware fixtures grow complicated,
 and nothing here prevents moving to it: the menu protocol is the stable interface.
 
@@ -349,11 +356,12 @@ Resolved during verification:
 - ~~Does QEMU behave like hardware?~~ For the one memory defect observed, identically.
 - ~~Where does the `[FileSystem]` fix belong?~~ In `FileSystem::Mount()`; the component
   itself cannot be patched because `managed_components/` is refetched.
+- ~~Do the `[CoreDump]` tests run under QEMU?~~ **Yes**, including a full retrieval.
+  `run-tests-ci.sh` names them one by one, in order, with `--expect-reboot` for the one
+  that crashes.
 
 Still open:
 
-- Do the `[CoreDump]` tests run under QEMU? The partition is detected and the deliberate
-  panic works, but the sequence has not been driven end to end.
 - Is the duplicated `sdkconfig.h` on the test include path actually harmful?
 - What is the policy for `[WiFi]` flakiness — a separate tier, retries, or accepted
   noise?
@@ -368,13 +376,15 @@ Still open:
 2. ~~Stand up the QEMU tier with tag filtering, pristine-image reset, per-selector
    timeouts and JUnit output.~~ Done.
 3. ~~Wire that tier into the existing CI workflows.~~ `unit-tests.yml`.
-4. Make the remaining firmware changes above, then bring `[CoreDump]` into the emulated
-   tier.
-5. Extend the same runner to hardware for the radio tests.
+4. ~~Bring `[CoreDump]` into the emulated tier.~~ Done, by naming the tests in order rather
+   than with `TEST_CASE_MULTIPLE_STAGES`.
+5. ~~Extend the same runner to hardware for the radio tests.~~ `run-tests.sh --hardware`
+   (or `--port=`).
+6. Make the remaining firmware changes above.
 
 ## Related Documentation
 
-- [Testing](Testing.md) — the current manual process
+- [Testing](Testing.md) — how to build and run the tests now
 - [Building](Building.md) — build script options
 - [Diagnostics](Diagnostics.md) — heap tracing, core dump analysis
 - [Tools](Tools.md) — OpenOCD and GDB setup

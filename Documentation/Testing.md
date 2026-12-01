@@ -4,19 +4,20 @@ The MeadowComms project includes comprehensive unit tests for the core subsystem
 
 ## Test Overview
 
-The unit tests are located in the `components/F7Services/test/` directory and cover the following subsystems:
+The unit tests are located in the `components/F7Services/test/` directory, one file per area, named `Test<Area>.cpp`.  There are about 360 test cases.  The main groups are:
 
-| Test File | Coverage |
+| Test Files | Coverage |
 |-----------|----------|
-| `TestWiFi.cpp` | WiFi connectivity and access point scanning |
-| `TestBluetooth.cpp` | Bluetooth services, characteristics, and attributes |
-| `TestFileSystem.cpp` | File system operations and SPIFFS management |
-| `TestSystem.cpp` | System-level functionality and configuration |
-| `TestNvsManager.cpp` | Non-volatile storage (NVS) operations |
-| `TestCoreDump.cpp` | Core dump functionality |
-| `TestApplicationVersion.cpp` | Application version tracking |
-| `TestPosix.cpp` | POSIX socket API over the messaging interface |
-| `TestHelpers.cpp` | Helper functions for test infrastructure |
+| `TestWiFi*.cpp`, `TestAccessPoint*.cpp` | WiFi connection, access point scanning, configuration, event state, request validation, the soft access point |
+| `TestPosix.cpp`, `TestAddrInfoHandles.cpp`, `TestPollTeardown.cpp` | POSIX socket API over the messaging interface |
+| `TestBluetooth*.cpp` | Bluetooth services, characteristics, handles, writes, advertising, pairing and security |
+| `TestFileSystem.cpp`, `TestLittleFSCompatibility.cpp`, `TestFlashedImage.cpp` | LittleFS file operations, on-disk version compatibility, the image `mkfsimage.sh` writes |
+| `TestSystem.cpp`, `TestConfiguration.cpp`, `TestNvsManager.cpp`, `TestApplicationVersion.cpp` | System requests, configuration items, NVS, version reporting |
+| `TestCoreDump.cpp` | Core dump capture and retrieval |
+| `TestEncoders*.cpp`, `TestMessage.cpp`, `TestMessageDispatcher.cpp`, `TestSpiTransportProvider.cpp` | Message encoding and decoding, malformed payloads, dispatch, the SPI transport |
+| `TestThread.cpp`, `TestThreadPool.cpp`, `TestLogging.cpp`, `TestUtilsMemory.cpp`, `TestIpv4AddressToString.cpp` | Support classes |
+| `TestDiagnostics.cpp`, `TestMetrics.cpp`, `TestProfile.cpp` | Diagnostic snapshots, metrics, SystemView events |
+| `TestHelpers.cpp` | Helper entries in the menu that are not tests (see [Helper Tests](#helper-tests)) |
 
 ## Test Infrastructure
 
@@ -37,6 +38,7 @@ The tests share the following modules rather than repeating the same setup in ea
 - **`TestEncoders`**: The encoding and extraction methods that mirror the `Encoders` class
 - **`TestWiFiHelpers`**, **`TestFileSystemHelpers`**, **`TestBluetoothHelpers`**:
   Subsystem setup and the request sequences more than one test needs
+- **`UnitTestConfiguration`**: Reads `unittest.config.json` from the device
 
 ## Building the Tests
 
@@ -450,14 +452,18 @@ on a board.
 > The default per selector timeout of 600 seconds is not enough for `[POSIX]` as a
 > whole; pass `--timeout=1200`.
 
-`[CoreDump]`, `[Configuration]`, `[MessageDispatcher]`, `[WiFiConfiguration]`,
-`[SpiTransportProvider]` and `[Helpers]` carry neither `[Emulated]` nor `[HardwareOnly]`. They run under emulation
-but cannot share a batch, so `run-tests-ci.sh` names each of them as a selector of its
-own and the comments there say why. The reason is nearly always a singleton: building
-a dispatcher or answering a System message claims the request handlers for the rest of
-the boot, and a second instance of one resets the board by design. The core dump
-sequence is ordered and restarts the device part way through, and the helpers are not
-tests in the usual sense.
+`[CoreDump]`, `[Configuration]`, `[MessageDispatcher]`, `[WiFiConfiguration]` and
+`[SpiTransportProvider]` carry neither `[Emulated]` nor `[HardwareOnly]`. They run under
+emulation but cannot share a batch, so `run-tests-ci.sh` names each of them as a selector
+of its own (the core dump tests one by one, in order) and the comments there say why. The
+reason is nearly always a singleton: building a dispatcher or answering a System message
+claims the request handlers for the rest of the boot, and a second instance of one resets
+the board by design. The core dump sequence is ordered and restarts the device part way
+through.
+
+`[Helpers]` and `[LittleFSCompatibility]` carry neither tag either, and CI does not run
+them: the helpers are not tests in the usual sense, and the compatibility tests are run by hand,
+one firmware writing the partition and another reading it.
 
 The order matters. `[Configuration]` runs straight after `[Emulated]`, because the
 SystemRequestHandler it builds mounts the file system and would otherwise be holding
@@ -540,38 +546,28 @@ Press ENTER to see the list of tests.
 
 ### Test Menu
 
-Press `ENTER` to display the list of available tests:
+Press `ENTER` to display the list of available tests.  This is ESP-IDF's Unity menu, which
+numbers every registered test and shows its tags:
 
 ```
-Available tests:
-1. WiFi: Scan for Access Points
-2. WiFi: Connect to Access Point
-3. Bluetooth: Service Creation
-4. File System: Operations
-5. System: Configuration
-6. NVS: Storage Operations
-7. Helper: Restart Board
-8. Helper: Enable Heap Tracing to Host
+Here's the test menu, pick your combo:
+(1)	"Restart the ESP32" [Helpers]
+(2)	"Turn on Heap Tracing Data" [Helpers]
+...
+Enter next test, or 'enter' to see menu
 ```
+
+The order depends on the link, so the numbers change from build to build.
 
 ### Running Individual Tests
 
-Enter the test number to run that specific test:
+Type a test number, a tag such as `[FileSystem]`, a test name in double quotes, or `*` for
+everything, and press `ENTER`.  Unity prints each test's result and then a summary:
 
 ```
-Select test: 1
-```
-
-The test will execute and display results on the serial console. For example:
-
-```
-Running: WiFi Scan Test
-Scanning for access points...
-Found 5 networks:
-  1. MyNetwork (Signal: -45dBm)
-  2. GuestNetwork (Signal: -60dBm)
-  ...
-Test completed.
+-----------------------
+11 Tests 0 Failures 0 Ignored
+OK
 ```
 
 ### Test Output Format
@@ -579,8 +575,8 @@ Test completed.
 Test results follow this format:
 
 - **PASS**: Test completed successfully
-- **FAIL**: Test failed with assertion error
-- **SKIP**: Test was skipped (prerequisites not met)
+- **FAIL**: Test failed, with the file, line and assertion
+- **IGNORE**: Test was ignored (`TEST_IGNORE`); no test does this at present
 
 ## Advanced Testing Features
 
@@ -588,72 +584,36 @@ Test results follow this format:
 
 The test menu includes helper functions that are not actual tests but provide diagnostic capabilities:
 
-#### Restart Board
+#### Restart the ESP32
 
-Restarts the ESP32. Useful for testing power-on initialization behavior.
+Restarts the ESP32. Useful for testing power-on initialisation behaviour.
 
-#### Enable Heap Tracing to Host
+#### Turn on Heap Tracing Data
 
-Enables host-based heap tracing for memory profiling. See [Heap Tracing](#heap-tracing) below.
+Sets the `_generateHeapTraceData` flag in `test/main/unit_tests.c`.  Nothing reads the
+flag at present, so the entry has no effect.
 
 ### Heap Tracing
 
-ESP-IDF provides two heap tracing methods:
+The test build takes the same heap tracing options as the application, and they are
+described in [Diagnostics](Diagnostics.md#heap):
 
-1. **Host-Based Tracing**: Traces memory allocations to the host computer (recommended)
-2. **Device-Based Tracing**: Traces memory allocations stored on the device
+- **Standalone tracing** keeps `CONFIG_TRACE_RECORD_NUM` records on the device.  The tests
+  build with `sdkconfig.develop`, which turns it on.
+- **Tracing to the host** sends every allocation and free over JTAG through SystemView,
+  and lists what was not freed:
 
-#### Using Host-Based Heap Tracing
+  ```bash
+  cd test
+  ./build.sh --build --fullclean --sysview --heaptrace
+  ./build.sh --flash
+  cd ..
+  ./sysview.sh --from-boot --elf=test/build/MeadowComms.elf --seconds=30 --output=heap.SVDat
+  python $IDF_PATH/tools/esp_app_trace/sysviewtrace_proc.py -p -i heap -b test/build/MeadowComms.elf file://heap.SVDat
+  ```
 
-Host-based heap tracing is useful for identifying memory leaks and tracking heap usage during test execution.
-
-##### Setup
-
-1. Uncomment the `CONFIG_HEAP_TRACING_*` options in `test/sdkconfig.defaults`, then build and flash the test application:
-   ```bash
-   ./build.sh --build --flash
-   ```
-
-2. Ensure you have a debugger connected (OpenOCD):
-   ```bash
-   # Terminal 1: Monitor output
-   idf.py monitor
-   
-   # Terminal 2: OpenOCD debugging session
-   idf.py openocd
-   
-   # Terminal 3: GDB with initialization
-   xtensa-esp32-elf-gdb -x test/gdbinit build/MeadowComms.elf
-   ```
-
-3. From the test menu, select the "Enable Heap Tracing to Host" helper
-4. Run your test from the menu
-5. GDB will pause when the test completes
-
-##### Analyzing Heap Traces
-
-After GDB pauses, you can analyze the heap trace:
-
-```bash
-$IDF_PATH/tools/esp_app_trace/sysviewtrace_proc.py -p -b build/MeadowComms.elf heap_log0.svdat > memory.log
-```
-
-This generates a `memory.log` file with detailed heap allocation/deallocation information.
-
-##### Cleanup
-
-Exit all three terminal sessions:
-
-```bash
-# In Terminal 3 (GDB):
-quit
-
-# In Terminal 1 (idf.py monitor):
-Ctrl-]
-
-# In Terminal 2 (idf.py openocd):
-Ctrl-C
-```
+  See [Heap Tracing to the Host](Diagnostics.md#heap-tracing-to-the-host) for how to read
+  the result.
 
 ### Debugging Under QEMU
 
@@ -684,20 +644,18 @@ The port can be moved with `--gdb-port=` if 3333 is already in use.
 
 ### Core Dump Testing
 
-Tests related to core dump functionality verify that crash information is properly captured and can be analyzed. Core dump to flash is already enabled by `sdkconfig.defaults` (`CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH`), so a normal build is all that's needed:
+The `[CoreDump]` tests save a core dump, read it back through the System messages the
+STM32 uses, and erase it; they run in CI under QEMU (see [How Tests Opt In](#how-tests-opt-in)).
+Core dump to flash is enabled by `sdkconfig.defaults` (`CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH`),
+and the test build uses `partitions-develop.csv`, whose 512 KB `coredump` partition is at
+0x330000.
+
+After a crash on a board, ESP-IDF can read the dump straight from the partition and
+decode it against the ELF:
 
 ```bash
-./build.sh --build
-```
-
-After a crash, retrieve and analyze the core dump:
-
-```bash
-# Read core dump from flash
-idf.py read_flash 0x350000 0x100000 core_dump.bin
-
-# Generate core dump ELF file
-espcoredump.py info_corefile -b build/MeadowComms.elf core_dump.bin
+cd test
+idf.py -p <port> coredump-info      # or coredump-debug to open it in GDB
 ```
 
 ## Test Development
@@ -706,32 +664,36 @@ espcoredump.py info_corefile -b build/MeadowComms.elf core_dump.bin
 
 To add a new test:
 
-1. Create a new test file in `components/F7Services/test/` named `test_<subsystem>.cpp`
+1. Add the test to the `Test<Area>.cpp` file for its area in `components/F7Services/test/`,
+   or create a new one.  A new file is picked up by the component's `CMakeLists.txt`, but
+   the test project has to be reconfigured to see it (`idf.py reconfigure` in `test/`, or
+   a `--fullclean` build).
 
-2. Include the test infrastructure headers:
+2. Tag the file's tests with what they cover and how they run (see
+   [How Tests Opt In](#how-tests-opt-in)), and include the shared code it needs:
    ```cpp
-   #include "test_common.hpp"
-   #include "cstring"
+   #include "TestHarness.hpp"
+   #include "TestAssertions.hpp"
+
+   #define CLASS_OF_TESTS "[MyArea][Emulated]"
    ```
 
-3. Create test functions:
+3. Write each test with Unity's `TEST_CASE`, which registers it in the menu:
    ```cpp
-   void test_my_feature()
+   /**
+    * @brief What the test shows.
+    */
+   TEST_CASE("Some method returns the expected value", CLASS_OF_TESTS)
    {
-       // Arrange
        MyClass instance;
-       
-       // Act
-       int result = instance.SomeMethod();
-       
-       // Assert
-       TEST_ASSERT_EQUAL(expected_value, result);
+
+       const int result = instance.SomeMethod();
+
+       TEST_ASSERT_EQUAL(EXPECTED_VALUE, result);
    }
    ```
 
-4. Register the test in the test menu (see `test_common.cpp`)
-
-5. Build and run as described above
+4. Build and run as described above, for example `./run-tests.sh '[MyArea]'`.
 
 ### Test Framework
 
@@ -748,21 +710,11 @@ For more assertions, see [Unity Documentation](http://www.throwtheswitch.org/uni
 
 ### Using Mock Classes
 
-Example with `MockMessageDispatcher`:
-
-```cpp
-void test_with_mock_dispatcher()
-{
-    MockMessageDispatcher dispatcher;
-    MyHandler handler(dispatcher);
-    
-    Message request = {/* ... */};
-    handler.ProcessRequest(request);
-    
-    // Verify behavior through mock
-    TEST_ASSERT_EQUAL(expected_call_count, dispatcher.GetCallCount());
-}
-```
+`MockMessageDispatcher` stands in for the real dispatcher: it delivers requests to the
+request handlers as the real one does, and collects the responses and events they queue
+for the STM32 so that a test can wait for them, rather than sending them over SPI.  The
+test dispatcher is created once and lives for the whole run; `TestHarness` owns it.  The
+next section shows it in use.
 
 ### Driving a Request Handler
 
@@ -872,18 +824,18 @@ default, or restore it by hand with `./qemu.sh --fresh`.
 ### Issue: Heap Tracing Setup Fails
 
 **Solution**:
-1. Ensure debugger is properly connected
-2. Verify OpenOCD is running in a separate terminal
-3. Check that ESP-IDF tools are properly installed
-4. Review [Host-Based Heap Tracing Setup](#using-host-based-heap-tracing)
+1. Check that the ESP-Prog is connected to the JTAG header
+2. Check that the build used both `--sysview` and `--heaptrace`, after a `--fullclean`
+3. Stop any other OpenOCD: `sysview.sh` starts its own
+4. If the capture is empty, see the notes on `esp32.cpu1` in [Capturing](Diagnostics.md#capturing)
+5. Review [Heap Tracing](#heap-tracing)
 
 ## Test Documentation
 
 Individual test files contain detailed documentation:
 
-- [WiFi Tests](../../components/F7Services/test/Readme.md#wifi-tests)
-- [Bluetooth Tests](../../components/F7Services/test/Readme.md#bluetooth-tests)
-- [File System Tests](../../components/F7Services/test/Readme.md#file-system-tests)
+- [Unit test supporting classes](../components/F7Services/test/Readme.md)
+- [Test build](../test/readme.md)
 
 ## Performance Testing
 

@@ -18,10 +18,12 @@ The STM32 acts as a SPI controller and the ESP32 acts as a SPI peripheral device
 
 A UART interface is used by the two microcontrollers to send control messages between the two devices.  The messages here are short and only a few characters in length.  Typical messages are:
 
-* ESP32 has a messages waiting for delivery to the STM32 (MW)
+* ESP32 has a message waiting for delivery to the STM32 (MW)
 * ESP32 SPI interface is ready (SIR)
 
-The SPI interface is used as the primary method of delivering data for the various services offered by the ESP32.  This interface is used for service messages as it can run at a higher speed that the UART interface.
+The full set is in [SPI Protocol Overview](SPIProtocolOverview.md#control-signals).
+
+The SPI interface is used as the primary method of delivering data for the various services offered by the ESP32.  This interface is used for service messages as it can run at a higher speed than the UART interface.
 
 ## Multithreading
 
@@ -33,7 +35,7 @@ As a result, the order of the requests and the responses to the requests should 
 
 ## STM32 SPI Communication and Message Processing
 
-The STM32 deals with requests from NuttX and Meadow.Core using through a number of tasks and message queues.
+The STM32 deals with requests from NuttX and Meadow.Core through a number of tasks and message queues.
 
 A .NET application can make a direct request to the ESP32 for activities such as starting the WiFi network, scanning for a list of access points / networks etc.  
 
@@ -60,7 +62,7 @@ For a blocking request, the message holding the request is placed in a linked li
 
 Messages are then picked up by the _Message Queue Task_.
 
-The system has the capability of sending up to 16K of data per message.  Any large messages must take into consideration the fact that the ESP32 can only send and receive up to 4090 bytes in a single SPI transfer.  In order to achieve this any large messages are broken down into smaller messages and then reassembled as needed.
+The system has the capability of sending up to 8192 bytes of payload per message.  Any large messages must take into consideration the fact that the ESP32 can only send and receive up to 4092 bytes in a single SPI transfer.  In order to achieve this any large messages are broken down into smaller messages and then reassembled as needed.
 
 ### Message Queue Task
 
@@ -90,6 +92,42 @@ The _Message Dispatcher_ takes the incoming message and uses the _Interface_ par
 
 The _Message Dispatcher_ also contains a message queue for responses or messages / Events destined for the STM32.
 
+## A Request and Its Response
+
+The diagram follows a request that fits in one packet through the ESP32 classes (see the
+[class diagram](ProjectStructure.md#message-flow-architecture)) and back.  Each SPI
+transaction is clocked by the STM32 after the ESP32 has signalled `+++SIR`, which it does
+whenever it has set up the next transaction.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant STM32
+    participant SPI as SpiTransportProvider<br/>(SPI task)
+    participant Dispatcher as MessageDispatcher
+    participant Handler as Request handler<br/>(its own task)
+    participant Queue as Outbound queue<br/>(TransportProviderBase)
+
+    SPI-->>STM32: +++SIR (UART)
+    STM32->>SPI: Request packet (Header)
+    Note over SPI: Check structure and CRC
+    SPI->>Dispatcher: QueueMessageForEsp32(request)
+    Dispatcher->>Handler: QueueEsp32Message (routed by interface)
+    SPI-->>STM32: +++SIR
+    STM32->>SPI: Clock out the ACK / NAK
+    Handler->>Handler: DispatchRequest
+    Handler->>Dispatcher: QueueMessageForStm32(request, now the response)
+    Dispatcher->>Queue: QueueMessageForStm32
+    Queue-->>STM32: +++MW (UART)
+    Note over STM32,Queue: The STM32 collects the response, as shown in<br/>SPI Protocol Overview, Collecting a Waiting Message
+```
+
+The handler normally sends the request back as its response, with the payload replaced,
+which is why requests must be on the heap.  A request in more than one packet is
+acknowledged packet by packet, and only the last is passed to the dispatcher.  Events take
+the same path from `QueueMessageForStm32` onwards.  If the outbound queue stays full the
+message is dropped and the ESP32 sends `+++BSY` instead of `+++MW`.
+
 ## Anatomy of a Subsystem
 
 Each of the subsystems on the ESP32 is responsible for processing the requests from the STM32 and where necessary generating responses for the STM32.
@@ -108,14 +146,14 @@ The _Send Response_ message is a special message for the both the STM32 and the 
 
 For the STM32 it indicates that the message should be sent to the ESP32 (to request the response) and the STM32 then enters the process of requesting the response message from the ESP32.
 
-In the case of a valid response, the STM32 will request the data from the ESP32 and then process it accordingly.  The responses fall into one of three categories:
+In the case of a valid response, the STM32 will request the data from the ESP32 and then process it accordingly.  The responses fall into one of two categories:
 
 * Response to a request
 * Event messages
 
 #### Message Response
 
-When the STM32 receives a response to say a `Socket.Connect` request, it will use the _MessageId_ field in the header and the linked list (for blocking messages discussed above) to identify the message that generated the request.  The response will be attached to the original request and a post to the semaphore with then release the originating thread to run once again.
+When the STM32 receives a response to say a `Socket.Connect` request, it will use the _MessageId_ field in the header and the linked list (for blocking messages discussed above) to identify the message that generated the request.  The response will be attached to the original request and a post to the semaphore will then release the originating thread to run once again.
 
 #### Events
 

@@ -8,7 +8,7 @@ The application can be built using the Docker image supplied by Espressif.  Docu
 
 The system can be built by executing the following command:
 
-`docker run --rm -v $PWD:/project -w /project espressif/idf:release-5.3 idf.py build`
+`docker run --rm -v $PWD:/project -w /project espressif/idf:release-v6.1 ./build.sh --build`
 
 > Note: The build process can sometimes fail as the clean process (`idf.py clean`) does not always fully clean the previous build.  Execute the command `rm -R build` if the build fails.
 
@@ -18,7 +18,7 @@ It is currently not possible to deploy the system using the Docker image on Wind
 
 ### Installation Using VS Code
 
-The native tools are probably best installed using the [VSCode extension](https://marketplace.visualstudio.com/items?itemName=espressif.esp-idf-extension).  This extension can be used to check the installation prerequisites and to install the correct tools and SDK.  Ensure that `Release 5.3` or later is selected when deploying the tools.
+The native tools are probably best installed using the [VSCode extension](https://marketplace.visualstudio.com/items?itemName=espressif.esp-idf-extension).  This extension can be used to check the installation prerequisites and to install the correct tools and SDK.  Ensure that `Release 6.1` is selected when deploying the tools.
 
 ### Manual Installation
 
