@@ -356,6 +356,14 @@ public:
     }
 
     /**
+     * @brief The state the machine sends the details of an outbound message in.
+     */
+    static int SendingPacketDetailsState()
+    {
+        return (static_cast<int>(SpiTransportProvider::SendingPacketDetails));
+    }
+
+    /**
      * @brief Put the private, static state machine back in its idle state.
      */
     static void ResetState()
@@ -1038,6 +1046,81 @@ TEST_CASE("A transport request for a function that is not known is refused", CLA
 
     TestSpiTransportProvider::SetOutboundMessage(provider, nullptr);
     TestSpiTransportProvider::ResetState();
+}
+
+/**
+ * @brief Ask the provider for a response, as the STM32 does after +++MW, and decode the header frame it answers with.
+ *
+ * @param provider Provider to ask.
+ * @param messageId Message ID of the request.
+ *
+ * @return The decoded answer, which the caller releases.
+ */
+static Message *RequestResponse(SpiTransportProvider *provider, const uint32_t messageId)
+{
+    Message *request = Message::CreateOnHeap(MessageTypes::Transport, Esp32Interfaces::Transport, TransportFunction::SendResponse, StatusCodes::CompletedOk, messageId, nullptr, 0);
+    TEST_ASSERT_NOT_NULL(request);
+    spi_slave_transaction_t *transaction = TestSpiTransportProvider::CallProcessTransportMessage(provider, request);
+    Message::DeleteMessage(request);
+    TEST_ASSERT_NOT_NULL_MESSAGE(transaction, "A request for a response returned no transaction.");
+
+    auto *txBuffer = static_cast<uint8_t *>(const_cast<void *>(transaction->tx_buffer));
+    Message *answer = Encoders::ExtractMessage(txBuffer, TestSpiTransportProvider::GetHeaderFrameSize(), true);
+    TestSpiTransportProvider::CallDeleteTransaction(provider, transaction);
+    TEST_ASSERT_NOT_NULL_MESSAGE(answer, "The answer to a request for a response could not be decoded.");
+    return (answer);
+}
+
+TEST_CASE("A request for a response is answered with the details of the message waiting", CLASS_OF_TESTS)
+{
+    SpiTransportProvider *provider = EnsureProvider();
+    ResetIncomingMessage();
+    TestSpiTransportProvider::SetOutboundMessage(provider, nullptr);
+    const bool madeQueue = TestSpiTransportProvider::EnsureOutboundQueue();
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, QueuedMessageCount(), "The outbound queue was not empty at the start.");
+    const uint32_t REQUEST_ID = 0x80000031;
+    const uint32_t RESPONSE_ID = 0x00000032;
+    const uint32_t PAYLOAD_LENGTH = 100;
+
+    //
+    //  The STM32 asks with the SendResponse transport function.  Converting the switch on the function to an if
+    //  compared it with Esp32Interfaces::Transport (5) rather than TransportFunction::SendResponse (1), so every
+    //  request was refused as an unknown function and no response or event reached the STM32.
+    //
+    Message *waiting = CreateOutboundMessage(RESPONSE_ID, PAYLOAD_LENGTH);
+    TEST_ASSERT_TRUE(provider->QueueMessageForStm32(waiting));
+    TestSpiTransportProvider::SetState(TestSpiTransportProvider::WaitingState());
+    Message *answer = RequestResponse(provider, REQUEST_ID);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(MessageTypes::Transport | MessageTypes::Ack, answer->MessageType, "A request for a response was not acknowledged.");
+    TEST_ASSERT_EQUAL_UINT8(Esp32Interfaces::Transport, answer->Interface);
+    TEST_ASSERT_EQUAL_UINT32(TransportFunction::SendResponse, answer->Function);
+    TEST_ASSERT_EQUAL_UINT32(StatusCodes::CompletedOk, answer->StatusCode);
+    TEST_ASSERT_EQUAL_UINT32(REQUEST_ID, answer->MessageID);
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(PAYLOAD_LENGTH, answer->PayloadLength, "The answer did not carry the length of the message waiting.");
+    Message::DeleteMessage(answer);
+    TEST_ASSERT_EQUAL_PTR_MESSAGE(waiting, TestSpiTransportProvider::GetOutboundMessage(provider), "The message waiting was not taken to be sent.");
+    TEST_ASSERT_EQUAL_UINT32(0, QueuedMessageCount());
+    TEST_ASSERT_EQUAL_INT(TestSpiTransportProvider::SendingPacketDetailsState(), TestSpiTransportProvider::GetState());
+    Message::DeleteMessage(waiting);
+    TestSpiTransportProvider::SetOutboundMessage(provider, nullptr);
+    TestSpiTransportProvider::ResetState();
+
+    //
+    //  With nothing waiting the request is still acknowledged, and says so.
+    //
+    answer = RequestResponse(provider, REQUEST_ID + 1);
+    TEST_ASSERT_EQUAL_UINT8(MessageTypes::Transport | MessageTypes::Ack, answer->MessageType);
+    TEST_ASSERT_EQUAL_UINT32(StatusCodes::NoMessagesWaiting, answer->StatusCode);
+    TEST_ASSERT_EQUAL_UINT32(REQUEST_ID + 1, answer->MessageID);
+    TEST_ASSERT_EQUAL_UINT32(0, answer->PayloadLength);
+    Message::DeleteMessage(answer);
+    TEST_ASSERT_NULL(TestSpiTransportProvider::GetOutboundMessage(provider));
+    TestSpiTransportProvider::ResetState();
+
+    if (madeQueue)
+    {
+        TestSpiTransportProvider::ReleaseOutboundQueue();
+    }
 }
 
 /**

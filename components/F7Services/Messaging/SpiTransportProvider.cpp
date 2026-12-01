@@ -555,7 +555,7 @@ spi_slave_transaction_t *SpiTransportProvider::ProcessTransportMessage(const Mes
     TRACE_MESSAGE("ProcessTransportMessage: Enter");
     spi_slave_transaction_t *newTransaction = nullptr;
     Message response;
-    if (request->Function == Esp32Interfaces::Transport)
+    if (request->Function == TransportFunction::SendResponse)
     {
         //
         //  This is encoded into _txBuffer by value, so it lives on the stack and cannot fail to allocate.
