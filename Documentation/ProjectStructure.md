@@ -9,22 +9,28 @@ Meadow-ESP32/
 ├── main/                        # Main application entry point
 │   ├── AppMain.cpp             # Application startup code
 │   ├── AppMain.hpp             # Application declarations
+│   ├── version.h               # Version numbers, from build_info.h
+│   ├── build_info.template     # Template build.sh fills in to make build_info.h
+│   ├── EspEmuBtControllerStatus.c # Bluetooth controller status for the esp-emu build
 │   ├── CMakeLists.txt          # Build configuration for main component
 │   └── idf_component.yml       # Component metadata
 │
 ├── components/F7Services/      # Core services and messaging system
 │   ├── Messaging/              # Message dispatch and SPI communication
+│   │   ├── IMessageDispatcher.hpp          # Dispatcher interface (mocked by the tests)
 │   │   ├── MessageDispatcher.cpp/.hpp      # Routes messages to subsystems
 │   │   ├── SpiTransportProvider.cpp/.hpp   # Handles SPI hardware interface
 │   │   ├── Esp32Messaging.cpp/.hpp         # ESP32-specific messaging
 │   │   ├── TransportProviderBase.cpp/.hpp  # Abstract transport layer
 │   │   ├── RequestHandlerBase.cpp/.hpp     # Base class for request handlers
 │   │   ├── Encoders.cpp/.hpp               # Message encoding/decoding
+│   │   ├── PayloadReader.cpp/.hpp          # Bounds-checked reads from a request payload
 │   │   └── SharedEnums.hpp                 # Shared constants and enums
 │   │
 │   ├── WiFi/                   # WiFi connectivity services
 │   │   ├── WiFiRequestHandler.cpp/.hpp     # Handles WiFi requests
-│   │   ├── AccessPoint.cpp                 # Access point scanning/connection
+│   │   ├── AccessPoint.cpp                 # Soft access point (experimental)
+│   │   ├── EmulatedEthernet.cpp            # QEMU Ethernet in place of WiFi (--qemuethernet test build)
 │   │   └── PosixAPIHandlers.cpp            # POSIX socket API handlers
 │   │
 │   ├── Bluetooth/              # Bluetooth LE services
@@ -35,6 +41,8 @@ Meadow-ESP32/
 │   │   ├── BluetoothAttribute.cpp/.hpp     # BLE attribute base
 │   │   ├── BluetoothDescriptor.cpp/.hpp    # BLE descriptor
 │   │   ├── BluetoothHandleManager.cpp/.hpp # Manages BLE handles
+│   │   ├── BluetoothPairing.cpp/.hpp       # Pairing and bonding (see BluetoothSecurity.md)
+│   │   ├── BluetoothSecurityConfiguration.cpp/.hpp # The security settings from the configuration
 │   │   ├── BluetoothServiceCollection.cpp/.hpp
 │   │   ├── BluetoothCharacteristicDeclaration.cpp/.hpp
 │   │   ├── BluetoothCharacteristicValue.cpp/.hpp
@@ -43,15 +51,17 @@ Meadow-ESP32/
 │   │
 │   ├── System/                 # System-level services
 │   │   ├── SystemRequestHandler.cpp/.hpp   # Handles system requests
-│   │   ├── FileSystem.cpp/.hpp             # SPIFFS file operations
+│   │   ├── FileSystem.cpp/.hpp             # LittleFS file operations
 │   │   ├── NvsManager.cpp/.hpp             # Non-volatile storage (NVS)
 │   │   ├── CoreDump.cpp/.hpp               # Core dump capture
 │   │   ├── Thread.cpp/.hpp                 # Thread management
-│   │   ├── ThreadPool.cpp/.hpp             # Thread pool implementation
-│   │   └── build_info.template             # Build information template
+│   │   └── ThreadPool.cpp/.hpp             # Thread pool implementation
 │   │
-│   ├── Diagnostics/            # Diagnostic and debugging support
-│   │   └── (Debug utilities)
+│   ├── Diagnostics/            # Diagnostic and debugging support (see Diagnostics.md)
+│   │   ├── Diagnostics.cpp/.hpp            # Diagnostic snapshots
+│   │   ├── Heap.cpp/.hpp                   # Heap checks and heap tracing
+│   │   ├── Metrics.cpp/.hpp                # Counters, gauges and histograms
+│   │   └── Profile.cpp/.hpp                # SystemView events
 │   │
 │   ├── Exceptions/             # Exception definitions
 │   │   └── (Exception classes)
@@ -61,16 +71,20 @@ Meadow-ESP32/
 │   │   ├── Readme.md
 │   │   ├── Test*.cpp           # Individual test files
 │   │   ├── TestHarness.cpp/.hpp
-│   │   ├── TestAssertions.cpp/.hpp
+│   │   ├── TestAssertions.hpp
 │   │   ├── TestEncoders.cpp/.hpp
+│   │   ├── Test*Helpers.cpp/.hpp
+│   │   ├── UnitTestConfiguration.cpp/.hpp  # Reads unittest.config.json
 │   │   ├── MockMessageDispatcher.cpp/.hpp
 │   │   └── MockTransportProvider.cpp/.hpp
 │   │
 │   ├── CMakeLists.txt          # Build configuration for F7Services
 │   ├── idf_component.yml       # Component metadata
+│   ├── Kconfig.projbuild       # Meadow menuconfig options
 │   ├── Logging.cpp/.hpp        # Logging utilities
 │   ├── Mapping.cpp/.hpp        # Enum mapping between systems
 │   ├── Globals.hpp             # Global state and constants
+│   ├── MutexLock.hpp           # Scoped FreeRTOS mutex lock
 │   ├── Debug.hpp               # Debug macros and utilities
 │   ├── Utils.cpp/.hpp          # General utility functions
 │   ├── ProgressiveDelay.cpp/.hpp # Retry backoff implementation
@@ -79,20 +93,27 @@ Meadow-ESP32/
 ├── test/                        # Standalone test build system
 │   ├── build.sh                # Test build script
 │   ├── flash.sh                # Test flash script
+│   ├── run-tests.sh            # Drives the test menu on QEMU or a board
 │   ├── gdbinit                 # GDB initialization
 │   ├── readme.md               # Test documentation
 │   ├── main/                   # Test application
+│   ├── fsimage/                # Files mkfsimage.sh writes to the board (unittest.config.json)
+│   ├── SupportScripts/         # TestRunner.py and the Bluetooth clients
 │   └── CMakeLists.txt
 │
 ├── Documentation/              # Project documentation
 │   ├── Building.md             # Building instructions
 │   ├── Testing.md              # Testing guide
+│   ├── TestAutomationPlan.md   # How the test automation was planned and verified
+│   ├── ProjectStructure.md     # This document
+│   ├── BluetoothSecurity.md    # BLE pairing and bonding
+│   ├── FirmwareUpdate.md       # Field updates (no OTA)
 │   ├── CommunicationsOverview.md    # Communication protocol
 │   ├── SPIProtocolOverview.md       # SPI protocol details
 │   ├── MessageFormat.md        # Message structure
 │   ├── Tools.md                # Development tools
 │   ├── Diagnostics.md          # Debugging and diagnostics
-│   ├── Hints and Tips.md       # Development tips
+│   ├── HintsAndTips.md         # Development tips
 │   ├── EventProcessing.md      # Event system
 │   ├── StoringConfiguration.md # NVS storage
 │   ├── MappingValues.md        # Enum mapping
@@ -101,10 +122,20 @@ Meadow-ESP32/
 │
 ├── CMakeLists.txt              # Top-level CMake configuration
 ├── build.sh                    # Main build script
+├── clang-tidy.sh               # Static analysis (see Tools.md)
+├── mkfsimage.sh                # Builds and flashes the LittleFS image
+├── qemu.sh, qemu-image.sh      # Run the firmware under QEMU
+├── sysview.sh                  # SystemView capture over JTAG
+├── run-tests-ci.sh             # The CI test run
+├── cmake/                      # WarningsAsErrors.cmake
+├── tools/                      # clang-tidy, diagnostics and CLion support
 ├── sdkconfig                   # Current SDK configuration
 ├── sdkconfig.defaults          # Default SDK configuration
 ├── sdkconfig.develop           # Development configuration
-├── partitions.csv              # Flash partition table
+├── sdkconfig.sysview           # SystemView tracing (--sysview)
+├── sdkconfig.heaptrace         # Heap tracing to the host (--heaptrace)
+├── partitions.csv              # Flash partition table (release)
+├── partitions-develop.csv      # Flash partition table (--develop and the tests)
 ├── version.txt                 # Version information
 └── README.md                   # Project overview
 ```
@@ -118,6 +149,7 @@ The main application component that serves as the entry point. Contains minimal 
 
 **Key Files**:
 - `AppMain.cpp`: Sets up the system and starts core services
+- `build_info.h`: Generated by `build.sh` from `build_info.template` with the commit, branch and build time; not in source control
 
 #### components/F7Services/
 
@@ -173,7 +205,7 @@ Manages Bluetooth LE services and characteristics.
 Manages system-level services and resources.
 
 **Responsibilities**:
-- File system (SPIFFS) operations
+- File system (LittleFS) operations
 - Non-volatile storage (NVS) management
 - System configuration storage and retrieval
 - Thread management and thread pool
@@ -181,7 +213,7 @@ Manages system-level services and resources.
 
 **Key Classes**:
 - `SystemRequestHandler`: Processes system requests
-- `FileSystem`: SPIFFS file operations
+- `FileSystem`: LittleFS file operations
 - `NvsManager`: Non-volatile storage access
 - `ThreadPool`: Manages worker threads
 - `CoreDump`: Captures and manages core dumps
@@ -189,7 +221,7 @@ Manages system-level services and resources.
 ### Support Components
 
 #### Logging/
-Provides logging infrastructure using ESP-IDF's logging system.
+Provides logging infrastructure on top of ESP-IDF's logging library, to the UART, UDP or SystemView (`Logging::Configure`).  Log through it rather than the `ESP_LOGx` macros.
 
 #### Mapping/
 Maps enums and constants between NuttX and ESP-IDF representations (e.g., socket options, error codes).
@@ -202,32 +234,67 @@ General utility functions used across subsystems.
 
 ## Message Flow Architecture
 
-The system uses a message-based architecture for communication between STM32 and ESP32:
+The system uses a message-based architecture for communication between STM32 and ESP32.  The classes that carry a message are:
 
+```mermaid
+classDiagram
+    direction LR
+
+    class IMessageDispatcher {
+        <<interface>>
+    }
+    class TransportProviderBase {
+        <<abstract>>
+    }
+    class RequestHandlerBase {
+        <<abstract>>
+    }
+
+    IMessageDispatcher <|.. MessageDispatcher
+    IMessageDispatcher <|.. MockMessageDispatcher
+    TransportProviderBase <|-- SpiTransportProvider
+    TransportProviderBase <|-- MockTransportProvider
+    RequestHandlerBase <|-- WiFiRequestHandler
+    RequestHandlerBase <|-- BluetoothRequestHandler
+    RequestHandlerBase <|-- SystemRequestHandler
+
+    MessageDispatcher o-- TransportProviderBase : sets up
+    MessageDispatcher *-- WiFiRequestHandler : creates
+    MessageDispatcher *-- BluetoothRequestHandler : creates
+    MessageDispatcher *-- SystemRequestHandler : creates
+    TransportProviderBase --> MessageDispatcher : whole requests
+    RequestHandlerBase --> IMessageDispatcher : responses and events
+    SystemRequestHandler *-- ThreadPool : shared pool
+    WiFiRequestHandler ..> ThreadPool : socket calls
+    BluetoothRequestHandler *-- BluetoothManager
 ```
-STM32
-  ↓ (SPI Request)
-SPI Interface
-  ↓
-MessageDispatcher
-  ├─→ WiFi Handler
-  ├─→ Bluetooth Handler
-  └─→ System Handler
-  ↑ (SPI Response)
-SPI Interface
-  ↑
-STM32
-```
+
+- `MessageDispatcher` is given the transport provider by `app_main`, calls its `Setup`, and
+  creates the three request handlers.  `QueueMessageForEsp32` routes a whole request to a
+  handler by its interface; `QueueMessageForStm32` hands a response or event to the
+  transport.
+- `TransportProviderBase` holds the queue of messages waiting for the STM32 (static, so
+  there is one) and sends the UART control signals.  `SpiTransportProvider` runs the SPI
+  link.
+- `RequestHandlerBase` gives each handler a FreeRTOS queue and a task that takes requests
+  from it and calls the handler's `DispatchRequest`.  The handlers share one dispatcher,
+  held in a static.  The WiFi and Bluetooth handlers are singletons.
+- The mocks stand in for the dispatcher and the transport in the tests; see
+  [Testing](Testing.md#using-mock-classes).
+
+How a request travels through these, and how the STM32 collects the response, is shown in
+[Communications Overview](CommunicationsOverview.md#a-request-and-its-response).
 
 ## Threading Model
 
 The system uses FreeRTOS threading:
 
-1. **Main Task**: Entry point, creates message dispatcher
-2. **SPI Task**: Handles incoming SPI packets
-3. **Message Dispatcher Task**: Routes messages to handlers
-4. **Subsystem Tasks**: WiFi, Bluetooth, System handlers run in queue tasks
-5. **Thread Pool**: Additional worker threads for parallel processing
+1. **Main Task**: Entry point, creates the message dispatcher, then returns from `app_main`, which ends the task
+2. **SPI Task**: Runs the SPI state machine: receives packets, acknowledges them, and passes whole requests to the dispatcher, which routes them in this task (there is no dispatcher task of its own)
+3. **SPI Synchronisation Task**: Sends the `+++RDY` and `+++SIR` control signals to the STM32
+4. **Request Handler Tasks**: The WiFi, Bluetooth and System handlers each take requests from their own queue
+5. **Thread Pool**: Worker threads for requests that would block a handler task, such as socket calls
+6. **Diagnostics Task**: Takes the diagnostic snapshots, when `CONFIG_MEADOW_DIAGNOSTICS_PERIOD_MS` is not 0
 
 ## Message Processing Pipeline
 
@@ -268,7 +335,7 @@ The project uses CMake and ESP-IDF's build system:
 ## Configuration and Customization
 
 ### Partition Table
-`partitions.csv` defines the flash memory layout:
+`partitions.csv` (release) and `partitions-develop.csv` (`--develop` and the tests) define the flash memory layout:
 - Bootloader
 - Partition table
 - Non-volatile storage (NVS)
@@ -281,7 +348,8 @@ There are no OTA update slots: the managed application performs updates and rewr
 
 ### SDK Configuration
 - `sdkconfig.defaults`: Default settings
-- `sdkconfig.develop`: Development-specific overrides
+- `sdkconfig.develop`: Development-specific overrides (`--develop` and the tests)
+- `sdkconfig.sysview`, `sdkconfig.heaptrace`: Tracing overrides (`--sysview`, `--heaptrace`)
 - `sdkconfig`: Current active configuration (generated)
 
 ## Testing Architecture
@@ -290,13 +358,12 @@ Tests follow the same component structure:
 
 ```
 components/F7Services/test/
-├── TestWiFi.cpp
-├── TestBluetooth.cpp
-├── TestFileSystem.cpp
-├── TestSystem.cpp
+├── Test<Area>.cpp          # The tests, one file per area (TestWiFi.cpp, TestBluetooth.cpp, ...)
+├── Test<Area>Helpers.*     # Setup and request sequences shared within an area
+├── TestHarness.*           # Dispatcher lifetime, send a request and wait for the response
+├── TestAssertions.hpp      # Message header assertions
 ├── MockMessageDispatcher   # Mock implementations
-├── MockTransportProvider
-└── test_common.*           # Test infrastructure
+└── MockTransportProvider
 ```
 
 Tests use:

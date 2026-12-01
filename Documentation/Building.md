@@ -7,9 +7,9 @@ The MeadowComms application is a FreeRTOS application built using the ESP-IDF fr
 ### System Requirements
 
 - **Operating System**: Linux, macOS, or Windows (with WSL2 recommended)
-- **ESP-IDF Version**: 5.3 or later
-- **Python Version**: 3.8 or later
-- **C++ Standard**: C++20 compatible compiler
+- **ESP-IDF Version**: 6.1 (the project is built and tested with 6.1.1)
+- **Python Version**: 3.10 or later (the oldest ESP-IDF 6.1 supports)
+- **Language Standard**: C++26 and C23 (`gnu++26` and `gnu23`), set by ESP-IDF; the xtensa GCC toolchain installed with ESP-IDF supports them
 
 ### Installation Methods
 
@@ -19,7 +19,7 @@ The easiest way to install the ESP-IDF tools is using the [VS Code ESP-IDF Exten
 
 1. Install the extension from the VS Code Marketplace
 2. The extension will guide you through tool installation
-3. Ensure you select **Release 5.3** or later of the ESP-IDF
+3. Ensure you select **Release 6.1** of the ESP-IDF
 4. Allow the extension to configure your environment
 
 #### Option 2: Docker
@@ -27,7 +27,7 @@ The easiest way to install the ESP-IDF tools is using the [VS Code ESP-IDF Exten
 Build using the [Espressif Docker image](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-guides/tools/idf-docker-image.html):
 
 ```bash
-docker run --rm -v $PWD:/project -w /project espressif/idf:release-5.3 idf.py build
+docker run --rm -v $PWD:/project -w /project espressif/idf:release-v6.1 ./build.sh --build
 ```
 
 > **Note**: Docker deployment (flashing) is not supported on Windows or macOS due to serial port access limitations. Use native tools for deployment.
@@ -64,6 +64,8 @@ The `build.sh` script provides multiple options for different build scenarios:
 | `-c`, `--clean` | Perform a clean build (removes old build artifacts) |
 | `--configure` | Configure the project without building it; writes `build/compile_commands.json` for clang-tidy |
 | `--fullclean` | Remove the entire build directory and rebuild |
+| `-q`, `--qemu` | Generate a QEMU flash image from the build output; see [Testing](Testing.md#running-under-qemu) |
+| `--emulator` | Build for esp-emu: an ESP32-S3 build in `build-esp32s3/`, with `build-esp32s3/merged_flash.bin`.  The ESP32 build in `build/` is left as it is.  Cannot be used with `--flash` |
 | `-v`, `--verbose` | Display all executed commands (default) |
 | `-s`, `--silent` | Execute commands silently (show only errors) |
 | `--help` | Display help information |
@@ -72,15 +74,16 @@ The `build.sh` script provides multiple options for different build scenarios:
 
 | Option | Description |
 |--------|-------------|
-| `--develop` | Enable development mode with debug code |
-| `-tm`, `--tracemessages` | Enable message tracing |
+| `--develop` | Defines `DEBUG=1` and merges `sdkconfig.develop`, which turns on the assertions, comprehensive heap poisoning, standalone heap tracing, an abort on a failed allocation, the FreeRTOS run-time and lwIP statistics, and the `partitions-develop.csv` table with a core dump partition large enough to hold the RAM |
+| `-tm`, `--tracemessages` | Defines `TRACE_MESSAGES`, so the `TRACE_MESSAGE`, `DEBUG_MESSAGE` and `ERROR_MESSAGE` macros produce output |
 | `--sysview` | Build with SEGGER SystemView tracing over JTAG (merges `sdkconfig.sysview`); see [Diagnostics](Diagnostics.md#tracing-with-systemview). Use `--fullclean` when changing to or from a SystemView build |
+| `--heaptrace` | With `--sysview`, send every allocation and free to the host (merges `sdkconfig.heaptrace`); see [Diagnostics](Diagnostics.md#heap-tracing-to-the-host) |
 
 #### Subsystem-Specific Debug Options
 
 | Option | Values | Description |
 |--------|--------|-------------|
-| `-d=*`, `--debug=*` | WIFI, SPI, BT, SYSTEM | Enable debug output for specific subsystems (comma-separated) |
+| `-d=*`, `--debug=*` | WIFI, SPI, BT, SYSTEM, COREDUMP, MESSAGES, THREAD | Enable debug output for specific subsystems (comma-separated, any case) |
 
 Examples:
 ```bash
@@ -167,14 +170,17 @@ The build system supports various compilation defines that can be set to enable/
 
 Common defines include:
 
-- `DEBUG` - Enable general debug mode
-- `WIFI_DEBUG` - Enable WiFi debug output
-- `SPI_DEBUG` - Enable SPI debug output
-- `BLUETOOTH_DEBUG` - Enable Bluetooth debug output
-- `SYSTEM_DEBUG` - Enable system debug output
-- `MESSAGES_DEBUG` - Enable message protocol debug output
-- `TRACE_MESSAGES` - Enable detailed message tracing
-- `DIAGNOSTICS` - Enable diagnostic features
+- `DEBUG` - Development mode (`--develop`)
+- `WIFI_DEBUG` - WiFi debug output (`--debug=WIFI`)
+- `SPI_DEBUG` - SPI debug output (`--debug=SPI`)
+- `BLUETOOTH_DEBUG` - Bluetooth debug output (`--debug=BT`)
+- `SYSTEM_DEBUG`, `FILE_SYSTEM_DEBUG`, `CORE_DUMP_DEBUG` - System, file system and core dump debug output (`--debug=SYSTEM`; `--debug=COREDUMP` sets only the last)
+- `MESSAGES_DEBUG` - Message protocol debug output (`--debug=MESSAGES`)
+- `THREAD_DEBUG` - Thread and thread pool debug output (`--debug=THREAD`)
+- `TRACE_MESSAGES` - Trace message output (`--tracemessages`)
+- `SYSVIEW`, `HEAPTRACE` - SystemView and heap tracing builds (`--sysview`, `--heaptrace`)
+
+The periodic diagnostic snapshots and the metrics are Kconfig options rather than defines; see [Diagnostics](Diagnostics.md#build-options).
 
 ## Memory Configuration
 
@@ -182,7 +188,7 @@ The ESP32 has limited memory. Key memory settings are configured in `sdkconfig` 
 
 - **Total SRAM**: ~320 KB available (shared between instruction cache, data, and heap)
 - **PSRAM**: Optional external SPI RAM (not used in current implementation)
-- **Partition Table**: Defined in `partitions.csv`
+- **Partition Table**: `partitions.csv` for a release build, `partitions-develop.csv` for `--develop` and the tests (the offsets and sizes are in `CLAUDE.md`)
 
 For memory-intensive operations, use the heap tracing tools documented in [Diagnostics](Diagnostics.md).
 

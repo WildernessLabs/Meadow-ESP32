@@ -24,13 +24,13 @@ An interrupt signal is indicated by an arrow on the active edge of the signal.  
 
 #### Data Packet
 
-Data packets are transmitted on the MOSI and MISO lines of the SPI bus.  The multiple transitions are are shown as follows:
+Data packets are transmitted on the MOSI and MISO lines of the SPI bus.  The multiple transitions are shown as follows:
 
 ![Data Packet](SupportFiles/DataPacket.jpg)
 
 The grey hatched area represents a period of time where the state of the signal lines does not matter as it is not being used.
 
-The yellow named ares represent a period of time where data is present.
+The yellow named areas represent a period of time where data is present.
 
 #### Time Markers
 
@@ -123,7 +123,7 @@ The ESP32 sends the *SIR* message over UART to the STM32.
 
 The STM32 performs a conventional data transmission to the ESP32:
 
-* *CS* line is drops from high to low
+* *CS* line drops from high to low
 * Data is exchanged between the two chips
 * *CS* line is raised from low to high (Time 5)
 
@@ -170,6 +170,47 @@ The process looks like this:
 
 ![Message from ESP32](SupportFiles/MultipackMessagesFromESP.png)
 
+### Collecting a Waiting Message
+
+The sequence below is the same exchange as the timing diagram, as `SpiTransportProvider`
+implements it.  The state on the right of each step is the SPI state machine's
+(`SpiTransportProvider::SpiStates`).  Every transaction is preceded by `+++SIR`, left out
+here after the first for clarity.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant STM32
+    participant ESP32 as ESP32<br/>SpiTransportProvider
+
+    ESP32-->>STM32: +++MW (UART)
+    Note over STM32: Queue the static send response message
+    ESP32-->>STM32: +++SIR (UART)
+    STM32->>ESP32: Transport / SendResponse
+    Note over ESP32: WaitingForPacket → SendingPacketDetails
+    alt A message is waiting
+        STM32->>ESP32: Clock a header frame
+        ESP32-->>STM32: Transport ACK with message ID and payload length
+        Note over ESP32: SendingPacketDetails → SendingPacket
+        loop Each packet
+            STM32->>ESP32: Clock a packet
+            ESP32-->>STM32: Packet n (header and up to 4061 bytes)
+            Note over ESP32: SendingPacket → WaitingForPacketAcknowledgement
+            STM32->>ESP32: ACK or NAK
+            alt ACK and more to send
+                Note over ESP32: → SendingPacket
+            else ACK of the last packet
+                Note over ESP32: Delete the message → WaitingForPacket
+            else NAK
+                Note over ESP32: Queue the message again (+++MW) → WaitingForPacket
+            end
+        end
+    else Nothing waiting
+        STM32->>ESP32: Clock a header frame
+        ESP32-->>STM32: Transport ACK, status NoMessagesWaiting
+    end
+```
+
 ### Time 1 - ESP32 Indicates that a Message is Waiting
 
 The ESP32 sends the *MW* UART message to the STM32.  The STM32 places a special <i>send response</i> message into the message queue holding messages ready for transmission to the ESP32.
@@ -196,7 +237,7 @@ The STM32 will retrieve the ACK / NAK (plus header data for ACK) from the ESP32
 
 It will perform the integrity checks on the message and put together an ACK / NAK message in the T<sub>x</sub> buffer.  The STM32 will also calculate the packet size for the first packet to be retrieved.
 
-* ACK - Use the message size to get calculate the optimal packet size
+* ACK - Use the message size to calculate the optimal packet size
 * NAK - Packet size is one headers worth of data.  The Send Response message will be put back on the message queue to be processed later.
 
 The ESP32 will place a full packet of data into the T<sub>x</sub> buffer ready for the STM32.  It will send the *SIR* message over UART once the data is in the buffer.
@@ -207,14 +248,14 @@ The STM32 retrieves a full packet of data from the ESP32.  The retrieval of the 
 
 The ESP32 checks the integrity of the packet and then checks if the message is an ACK or a NAK:
 
-* ACK - Move on the the next packet
+* ACK - Move on to the next packet
 * NAK - Put the message to be sent to the STM32 back in the message queue
 
 This process is pretty much the same as sending a message from the STM32 with the only difference being the ESP32 is sending data and the STM32 is generating ACK/NAK responses.
 
 ### Step 28 - Final Packet Acknowledgement
 
-The process oof sending packets continues to the last packet.  At this point the STM32 puts together the ACK / NAK message and sends this to the ESP32.
+The process of sending packets continues to the last packet.  At this point the STM32 puts together the ACK / NAK message and sends this to the ESP32.
 
 * ACK - ESP32 frees any resources consumed by the message.  The STM32 processes the response sending the data to the appropriate location.
 * NAK - The message is put back in the queue of messages waiting to be sent to the STM32.

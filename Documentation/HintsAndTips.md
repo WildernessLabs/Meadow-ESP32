@@ -2,22 +2,19 @@
 
 ## Main Program Loop
 
-The main program loop does little more than instantiate instances of the `MessageDispatcher` and `SpiTransportProvider` classes.
+`app_main` (`main/AppMain.cpp`) sets up logging, NVS and the other services and then does little more than instantiate the `SpiTransportProvider` and `MessageDispatcher` classes before it returns, which ends the main task.
 
 ```C++
-SpiTransportProvider *spi = new SpiTransportProvider();
-MessageDispatcher * __attribute__((unused)) messageDispatcher = new MessageDispatcher(spi);
+auto *spi = new SpiTransportProvider();
+_messageDispatcher = new MessageDispatcher(spi);
 ```
 
-The code below these lines is normally commented out and remains in the source file as it provides a mechanism for sending a message through to the ESP32 message processing system without needing to involve the STM32.
+A message can be sent through to the ESP32 message processing system without needing to involve the STM32 by queueing it on the dispatcher.  The request must be on the heap: the handler sends the request back as its response, and the transport deletes it once the response has been sent to the STM32.
 
 ```C++
-Message message = {};
-message.MessageType = MessageTypes::Header;
-message.Interface = Esp32Interfaces::WiFi;
-message.Function = WiFiFunction::GetAccessPoints;
+Message *message = Message::CreateOnHeap(MessageTypes::Header, Esp32Interfaces::WiFi, WiFiFunction::GetAccessPoints, StatusCodes::CompletedOk);
 
-messageDispatcher->QueueMessageForEsp32(&message);
+_messageDispatcher->QueueMessageForEsp32(message);
 ```
 
 The above is useful for debugging as it reduces the number of elements in the system being debugged.
@@ -26,16 +23,16 @@ It is often necessary to add a message payload to the message in order to pass d
 
 ## Messages and Responses
 
-Messages payloads in the `Messages,json` file are normally defined in pairs having the postfix `Request` and `Response`.
+Message payloads in the `Messages.json` file are normally defined in pairs having the postfix `Request` and `Response`.
 
 The exception are messages that can be dealt with by one of two common responses:
 
 * `IntegerResponse`
 * `IntegerAndErrnoResponse`
 
-The `IntegerResponse` message payload is used to response to messages such as the POSIX `socket` API.  This API returns a simple integer as it's response.
+The `IntegerResponse` message payload is used to respond to messages such as the POSIX `socket` API.  This API returns a simple integer as its response.
 
-The `IntegerAndErrnoResponse` message payload is used to response to messages such as the POSIX `connect` API.  This method responses with an integer result to the method call.  It also sets `errno` to indicate any error condition that may have occurred.
+The `IntegerAndErrnoResponse` message payload is used to respond to messages such as the POSIX `connect` API.  This method responds with an integer result to the method call.  It also sets `errno` to indicate any error condition that may have occurred.
 
 ## General Message Processing
 
