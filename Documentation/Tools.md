@@ -49,6 +49,8 @@ clang-tidy needs the compile commands of a build.  The test build covers `compon
 ./build.sh --build
 ```
 
+The compile commands are only rewritten by a build, so `clang-tidy.sh` warns when they look out of date: a `.cpp` file under `components/F7Services`, `main` or `test/main` that no build lists (`F7Services` finds its sources with `GLOB_RECURSE`, so a new file needs CMake to run again), or a tracked `CMakeLists.txt`, `sdkconfig` file or `idf_component.yml` changed since the build that uses it.  The warning does not stop the run; switching branches also triggers it.  Build again to clear it.
+
 CMake writes the compile commands when it configures a project, so `--configure` is enough if you have not built: it configures without compiling anything.  Configure the application first, as the test project includes its `build/config`:
 
 ```bash
