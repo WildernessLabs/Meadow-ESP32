@@ -933,6 +933,14 @@ TEST_CASE("An acknowledgement is decoded from the number of bytes received", CLA
     TestSpiTransportProvider::CallDeleteTransaction(provider, transaction);
     TestSpiTransportProvider::ResetState();
 
+    //
+    //  Take it back off the queue.  When the message dispatcher made the queue it outlives this test, and the
+    //  message left on it would be found by the next test to use the queue.
+    //
+    Message *requeued = TestSpiTransportProvider::TakeQueuedMessage(message->MessageID);
+    TEST_ASSERT_EQUAL_PTR_MESSAGE(message, requeued, "The message was not put back on the queue to be sent again.");
+    Message::DeleteMessage(requeued);
+
     if (madeQueue)
     {
         TestSpiTransportProvider::ReleaseOutboundQueue();
