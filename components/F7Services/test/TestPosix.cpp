@@ -1298,7 +1298,7 @@ TEST_CASE("GetSockOpt reads TCP_NODELAY back", CLASS_OF_TESTS)
     const int32_t socketHandle = callResult.Result;
 
     const int32_t values[] = {1, 0, 1};
-    for (const int32_t value : values)
+    for (const int32_t value: values)
     {
         payload = TestEncoders::EncodeSetSockOptRequest(socketHandle, WIRE_SOL_TCP, WIRE_TCP_NODELAY, value);
         TEST_ASSERT_TRUE_MESSAGE(SocketCall(dispatcher, WiFiFunction::SetSockOpt, payload, TestEncoders::ENCODED_SET_SOCK_OPT_REQUEST_SIZE, &callResult), "No response to the setsockopt request.");
