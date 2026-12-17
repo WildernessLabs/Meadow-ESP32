@@ -1169,9 +1169,9 @@ private:
     static StatusCodes::StatusCodes GetLingerOption(int socket, int level, int optionName, Esp32Messaging::GetSockOptResponse &response);
 
     /**
-     * @brief Process the SO_RCVBUF get socket option.
+     * @brief Process a get socket option with an integer value (SO_RCVBUF and TCP_NODELAY).
      */
-    static StatusCodes::StatusCodes GetSendReceiveBuffer(int socket, int level, int optionName, Esp32Messaging::GetSockOptResponse &response);
+    static StatusCodes::StatusCodes GetIntegerOption(int socket, int level, int optionName, Esp32Messaging::GetSockOptResponse &response);
 
     /**
      * @brief Process the SO_ERROR get socket option (pending socket error).
@@ -1181,6 +1181,16 @@ private:
      * errno, so it is translated ESP->NuttX before being returned.
      */
     static StatusCodes::StatusCodes GetErrorOption(int socket, int level, int optionName, Esp32Messaging::GetSockOptResponse &response);
+
+    /**
+     * @brief Read a SOL_SOCKET option for GetSockOpt.
+     */
+    static StatusCodes::StatusCodes GetSocketLevelOption(int descriptor, int optionName, Esp32Messaging::GetSockOptResponse &response);
+
+    /**
+     * @brief Process the getsockopt request from the STM32.
+     */
+    static StatusCodes::StatusCodes GetSockOpt(const Esp32Messaging::GetSockOptRequest *request, Esp32Messaging::GetSockOptResponse &response);
 
     /**
      *  @brief Provide a mechanism for the STM32 to call the getsockopt method.

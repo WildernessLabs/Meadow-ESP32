@@ -1227,3 +1227,99 @@ TEST_CASE("GetAddrInfo answers a request with no hints", CLASS_OF_TESTS)
     TEST_ASSERT_EQUAL(StatusCodes::CompletedOk, response->StatusCode);
     Message::DeleteMessage(response);
 }
+
+//
+//  Socket option levels and names as the STM32 sends them.
+//
+#define WIRE_SOL_SOCKET 0
+#define WIRE_SOL_TCP 3
+#define WIRE_SO_ERROR 4
+#define WIRE_TCP_NODELAY 0x10
+
+/**
+ * @brief Read an integer socket option and check the result of the call.
+ *
+ * @param dispatcher Dispatcher to queue the request on.
+ * @param socketHandle Socket to read the option from.
+ * @param level Level of the option, as the STM32 sends it.
+ * @param optionName Name of the option, as the STM32 sends it.
+ * @param expectedErrno ESP32 errno the call should fail with, 0 if it should succeed.
+ *
+ * @return Value of the option, 0 if the call was expected to fail.
+ */
+static int32_t ReadIntegerOption(MockMessageDispatcher *dispatcher, const int32_t socketHandle, const int32_t level, const int32_t optionName, const int expectedErrno)
+{
+    uint8_t *payload = TestEncoders::EncodeGetSockOptRequest(socketHandle, level, optionName);
+    TEST_ASSERT_NOT_NULL(payload);
+
+    Message *response = SendRequest(dispatcher, Esp32Interfaces::WiFi, WiFiFunction::GetSockOpt, payload, TestEncoders::ENCODED_GET_SOCK_OPT_REQUEST_SIZE, SOCKET_RESPONSE_TIMEOUT);
+    TEST_ASSERT_NOT_NULL_MESSAGE(response, "No response to the getsockopt request.");
+    TEST_ASSERT_EQUAL_INT(StatusCodes::CompletedOk, response->StatusCode);
+    TEST_ASSERT_NOT_NULL(response->Payload);
+
+    const int32_t result = Encoders::ExtractInt32(response->Payload);
+    const int32_t responseErrno = Encoders::ExtractInt32(response->Payload + 4);
+    const uint32_t valueLength = Encoders::ExtractUInt32(response->Payload + 8);
+    int32_t value = 0;
+    if ((result == 0) && (valueLength == sizeof(int32_t)))
+    {
+        value = Encoders::ExtractInt32(response->Payload + 12);
+    }
+    Message::DeleteMessage(response);
+
+    if (expectedErrno == 0)
+    {
+        TEST_ASSERT_EQUAL_INT32(0, result);
+        TEST_ASSERT_EQUAL_UINT32(sizeof(int32_t), valueLength);
+    }
+    else
+    {
+        TEST_ASSERT_EQUAL_INT32(-1, result);
+        TEST_ASSERT_EQUAL_INT32(Mapping::NuttxErrno(expectedErrno), responseErrno);
+    }
+
+    return (value);
+}
+
+/**
+ * @brief Check that TCP_NODELAY reads back as it was set.
+ *
+ *  Regression check for Meadow.OS issue #985.  GetSockOpt looked every option up as an SO_*
+ *  option whatever its level, so reading TCP_NODELAY failed with ENOPROTOOPT.
+ */
+TEST_CASE("GetSockOpt reads TCP_NODELAY back", CLASS_OF_TESTS)
+{
+    MockMessageDispatcher *dispatcher = SetupConnectedDispatcher();
+
+    SocketCallResult callResult = {};
+    uint8_t *payload = TestEncoders::EncodeSocketRequest(TestEncoders::NUTTX_AF_INET, LWIP_SOCK_STREAM, LWIP_IPPROTO_TCP);
+    TEST_ASSERT_TRUE_MESSAGE(SocketCall(dispatcher, WiFiFunction::Socket, payload, TestEncoders::ENCODED_SOCKET_REQUEST_SIZE, &callResult), "No response to the socket request.");
+    TEST_ASSERT_GREATER_OR_EQUAL_INT32(0, callResult.Result);
+    const int32_t socketHandle = callResult.Result;
+
+    const int32_t values[] = {1, 0, 1};
+    for (const int32_t value : values)
+    {
+        payload = TestEncoders::EncodeSetSockOptRequest(socketHandle, WIRE_SOL_TCP, WIRE_TCP_NODELAY, value);
+        TEST_ASSERT_TRUE_MESSAGE(SocketCall(dispatcher, WiFiFunction::SetSockOpt, payload, TestEncoders::ENCODED_SET_SOCK_OPT_REQUEST_SIZE, &callResult), "No response to the setsockopt request.");
+        TEST_ASSERT_EQUAL_INT32(0, callResult.Result);
+        TEST_ASSERT_EQUAL_INT32(value, ReadIntegerOption(dispatcher, socketHandle, WIRE_SOL_TCP, WIRE_TCP_NODELAY, 0));
+    }
+
+    CloseSocket(dispatcher, socketHandle);
+}
+
+/**
+ * @brief Check that GetSockOpt does not take an option of one level for an option of another.
+ */
+TEST_CASE("GetSockOpt refuses an option sent with the wrong level", CLASS_OF_TESTS)
+{
+    MockMessageDispatcher *dispatcher = SetupConnectedDispatcher();
+    const int32_t socketHandle = OpenUdpSocket(dispatcher);
+
+    TEST_ASSERT_EQUAL_INT32(0, ReadIntegerOption(dispatcher, socketHandle, WIRE_SOL_SOCKET, WIRE_SO_ERROR, 0));
+    ReadIntegerOption(dispatcher, socketHandle, WIRE_SOL_TCP, WIRE_SO_ERROR, ENOPROTOOPT);
+    ReadIntegerOption(dispatcher, socketHandle, WIRE_SOL_SOCKET, WIRE_TCP_NODELAY, ENOPROTOOPT);
+
+    CloseSocket(dispatcher, socketHandle);
+}

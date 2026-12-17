@@ -763,14 +763,14 @@ StatusCodes::StatusCodes WiFiRequestHandler::GetLingerOption(const int socket, c
 }
 
 /**
- * @brief Process the SO_RCVBUF get socket option.
+ * @brief Process a get socket option with an integer value (SO_RCVBUF and TCP_NODELAY).
  *
  * @param socket Socket handle for getsockopt.
  * @param level Protocol level at which the option resides.
  * @param optionName Option name for which the value should be retrieved.
  * @param response Reference to the GetSockOptResponse object to be populated.
  */
-StatusCodes::StatusCodes WiFiRequestHandler::GetSendReceiveBuffer(const int socket, const int level, const int optionName, Esp32Messaging::GetSockOptResponse &response)
+StatusCodes::StatusCodes WiFiRequestHandler::GetIntegerOption(const int socket, const int level, const int optionName, Esp32Messaging::GetSockOptResponse &response)
 {
     StatusCodes::StatusCodes result = StatusCodes::CompletedOk;
 
@@ -779,6 +779,7 @@ StatusCodes::StatusCodes WiFiRequestHandler::GetSendReceiveBuffer(const int sock
     int optionValue = 0;
     socklen_t optionLength = sizeof(int);
     response.Result = getsockopt(socket, level, optionName, static_cast<void *>(&optionValue), &optionLength);
+    response.ResponseErrno = (response.Result == 0) ? 0 : Mapping::NuttxErrno(errno);
 
     esp_iv.Result = optionValue;
     response.OptionValueLength = Encoders::EncodedIntegerResponseBufferSize(&esp_iv);
@@ -843,6 +844,120 @@ StatusCodes::StatusCodes WiFiRequestHandler::GetErrorOption(const int socket, co
 }
 
 /**
+ * @brief Read a SOL_SOCKET option for GetSockOpt.
+ *
+ * @param descriptor Descriptor of the socket to read the option from.
+ * @param optionName Option name for which the value should be retrieved.
+ * @param response Reference to the GetSockOptResponse object to be populated.  It is left alone
+ *  for an option that is not implemented, so the caller sets the error to report first.
+ *
+ * @return StatusCodes::StatusCodes Status of the request.
+ */
+StatusCodes::StatusCodes WiFiRequestHandler::GetSocketLevelOption(const int descriptor, const int optionName, Esp32Messaging::GetSockOptResponse &response)
+{
+    StatusCodes::StatusCodes result = StatusCodes::CompletedOk;
+
+    switch (optionName)
+    {
+        case SO_SNDTIMEO:   /* Get the send timeout */
+        case SO_RCVTIMEO:   /* Get the receive timeout */
+            result = GetSendReceiveOption(descriptor, SOL_SOCKET, optionName, response);
+            break;
+        case SO_LINGER:     /* Linger on close if data present */
+            result = GetLingerOption(descriptor, SOL_SOCKET, optionName, response);
+            break;
+        case SO_RCVBUF:     /* Get the receive buffer size */
+            result = GetIntegerOption(descriptor, SOL_SOCKET, optionName, response);
+            break;
+        case SO_ACCEPTCONN: /* Socket has had listen() */
+            TRACE_MESSAGE("GetSockOpt: Implement SO_ACCEPTCONN");
+            break;
+        case SO_DONTLINGER: /* Don't linger on close if data present */
+            TRACE_MESSAGE("GetSockOpt: Implement SO_DONTLINGER");
+            break;
+        case SO_ERROR:      /* Get error status and clear (non-blocking connect result) */
+            result = GetErrorOption(descriptor, SOL_SOCKET, optionName, response);
+            break;
+        case SO_TYPE:       /* Get socket type */
+            TRACE_MESSAGE("GetSockOpt: Implement SO_TYPE");
+            break;
+        case SO_NO_CHECK:   /* Don't create UDP checksum */
+            TRACE_MESSAGE("GetSockOpt: Implement SO_NO_CHECK");
+            break;
+        default:
+            TRACE_MESSAGE("GetSockOpt: Unknown option: %d", optionName);
+            break;
+    }
+
+    return (result);
+}
+
+/**
+ * @brief Process the getsockopt request from the STM32.
+ *
+ *  The option is looked up by level, because the SO_* and TCP_* values overlap on the ESP32
+ *  (SO_DEBUG and TCP_NODELAY are both 1).
+ *
+ * @param request Request from the STM32.
+ * @param response Reference to the GetSockOptResponse object to be populated.
+ *
+ * @return StatusCodes::StatusCodes Status of the request.
+ */
+StatusCodes::StatusCodes WiFiRequestHandler::GetSockOpt(const Esp32Messaging::GetSockOptRequest * const request, Esp32Messaging::GetSockOptResponse &response)
+{
+    StatusCodes::StatusCodes result = StatusCodes::CompletedOk;
+    int32_t level = 0;
+    int32_t optionName = 0;
+
+    response.Result = -1;
+    response.ResponseErrno = Mapping::NuttxErrno(ENOPROTOOPT);
+
+    if (Mapping::GetEspValue(Mapping::SocketLevel, request->Level, &level) < 0)
+    {
+        TRACE_MESSAGE("GetSockOpt: Unknown level: 0x%" PRIx32, static_cast<uint32_t>(request->Level));
+    }
+    else
+    {
+        if (Mapping::GetEspValue(level == SOL_SOCKET ? Mapping::SocketOptions : Mapping::TCPOptions, request->OptionName, &optionName) < 0)
+        {
+            TRACE_MESSAGE("GetSockOpt: Unknown option: %" PRIi32, request->OptionName);
+        }
+        else
+        {
+            TRACE_MESSAGE("GetSockOpt: Getting socket option level 0x%" PRIx32 ", option name 0x%" PRIx32 " for socket %" PRIi32, static_cast<uint32_t>(level), static_cast<uint32_t>(optionName), request->SocketHandle);
+            int descriptor = -1;
+            if (!FindSocket(request->SocketHandle, &descriptor))
+            {
+                //
+                //  No option is read for a handle this handler did not issue.
+                //
+                response.ResponseErrno = Mapping::NuttxErrno(EBADF);
+            }
+            else
+            {
+                switch (level)
+                {
+                    case SOL_SOCKET:
+                        result = GetSocketLevelOption(descriptor, optionName, response);
+                        break;
+                    case IPPROTO_TCP:
+                        if (optionName == TCP_NODELAY)
+                        {
+                            result = GetIntegerOption(descriptor, level, optionName, response);
+                        }
+                        break;
+                    default:
+                        TRACE_MESSAGE("GetSockOpt: Cannot process option level: 0x%" PRIx32, static_cast<uint32_t>(request->Level));
+                        break;
+                }
+            }
+        }
+    }
+
+    return (result);
+}
+
+/**
  *  @brief Expose the POSIX getsockopt method to the STM32.
  *
  *  @param vpMessage
@@ -885,62 +1000,7 @@ void WiFiRequestHandler::GetSockOpt(void * const vpMessage)
             Esp32Messaging::GetSockOptRequest *request = Encoders::ExtractGetSockOptRequest(message->Payload, message->PayloadLength, &malformed);
             if (request)
             {
-                int32_t optionName = 0;
-                if (Mapping::GetEspValue(Mapping::SocketOptions, request->OptionName, &optionName) < 0)
-                {
-                    TRACE_MESSAGE("GetSockOpt: Unknown option: %" PRIi32, request->OptionName);
-                    response.Result = -1;
-                    response.ResponseErrno = Mapping::NuttxErrno(ENOPROTOOPT);
-                }
-                else
-                {
-                    int32_t level = 0;
-                    Mapping::GetEspValue(Mapping::SocketLevel, request->Level, &level);
-                    TRACE_MESSAGE("GetSockOpt: Getting socket option level 0x%" PRIx32 ", option name 0x%" PRIx32 " for socket %" PRIi32, static_cast<uint32_t>(level), static_cast<uint32_t>(optionName), request->SocketHandle);
-                    response.Result = -1;
-                    response.ResponseErrno = Mapping::NuttxErrno(ENOPROTOOPT);
-                    int descriptor = -1;
-                    if (!FindSocket(request->SocketHandle, &descriptor))
-                    {
-                        //
-                        //  No option is read for a handle this handler did not issue, so the
-                        //  switch below falls to its default and leaves this error in place.
-                        //
-                        response.ResponseErrno = Mapping::NuttxErrno(EBADF);
-                        optionName = -1;
-                    }
-                    switch (optionName)
-                    {
-                        case SO_SNDTIMEO:   /* Get the send timeout */
-                        case SO_RCVTIMEO:   /* Get the receive timeout */
-                            result = GetSendReceiveOption(descriptor, level, optionName, response);
-                            break;
-                        case SO_LINGER:     /* Linger on close if data present */
-                            result = GetLingerOption(descriptor, level, optionName, response);
-                            break;
-                        case SO_RCVBUF:     /* Get the receive buffer size */
-                            result = GetSendReceiveBuffer(descriptor, level, optionName, response);
-                            break;
-                        case SO_ACCEPTCONN: /* Socket has had listen() */
-                            TRACE_MESSAGE("GetSockOpt: Implement SO_ACCEPTCONN");
-                            break;
-                        case SO_DONTLINGER: /* Don't linger on close if data present */
-                            TRACE_MESSAGE("GetSockOpt: Implement SO_DONTLINGER");
-                            break;
-                        case SO_ERROR:      /* Get error status and clear (non-blocking connect result) */
-                            result = GetErrorOption(request->SocketHandle, level, optionName, response);
-                            break;
-                        case SO_TYPE:       /* Get socket type */
-                            TRACE_MESSAGE("GetSockOpt: Implement SO_TYPE");
-                            break;
-                        case SO_NO_CHECK:   /* Don't create UDP checksum */
-                            TRACE_MESSAGE("GetSockOpt: Implement SO_NO_CHECK");
-                            break;
-                        default:
-                            TRACE_MESSAGE("GetSockOpt: Unknown option: %" PRIi32, request->OptionName);
-                            break;
-                    }
-                }
+                result = GetSockOpt(request, response);
             }
             else
             {
