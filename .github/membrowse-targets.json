@@ -6,6 +6,7 @@
     "elf": "build/MeadowComms.elf",
     "ld": "build/esp-idf/esp_system/ld/memory.ld build/esp-idf/esp_system/ld/sections.ld",
     "map_file": "build/MeadowComms.map",
-    "linker_vars": ""
+    "linker_vars": "",
+    "partition_table": "build/partition_table/partition-table.bin"
   }
 ]
