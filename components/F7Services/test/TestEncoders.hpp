@@ -233,6 +233,16 @@ namespace TestEncoders
     const uint32_t ENCODED_CLOSE_REQUEST_SIZE = 4;
 
     /**
+     * @brief Number of bytes in an encoded getsockopt request.
+     */
+    const uint32_t ENCODED_GET_SOCK_OPT_REQUEST_SIZE = 12;
+
+    /**
+     * @brief Number of bytes in an encoded setsockopt request with an integer value.
+     */
+    const uint32_t ENCODED_SET_SOCK_OPT_REQUEST_SIZE = 24;
+
+    /**
      * @brief Number of bytes in an encoded poll request.
      */
     const uint32_t ENCODED_POLL_REQUEST_SIZE = 18;
@@ -416,6 +426,35 @@ namespace TestEncoders
      * @return Pointer to the encoded request, nullptr if the buffer cannot be allocated.
      */
     uint8_t *EncodeCloseRequest(int32_t socketHandle);
+
+    /**
+     * @brief Encode a getsockopt request into a newly allocated buffer.
+     *
+     * @note The returned pointer refers to a block of memory on the heap.  Ownership passes
+     *       to the Message the request is attached to.
+     *
+     * @param socketHandle Socket to read the option from.
+     * @param level Level of the option, as the STM32 sends it.
+     * @param optionName Name of the option, as the STM32 sends it.
+     *
+     * @return Pointer to the encoded request, nullptr if the buffer cannot be allocated.
+     */
+    uint8_t *EncodeGetSockOptRequest(int32_t socketHandle, int32_t level, int32_t optionName);
+
+    /**
+     * @brief Encode a setsockopt request with an integer value into a newly allocated buffer.
+     *
+     * @note The returned pointer refers to a block of memory on the heap.  Ownership passes
+     *       to the Message the request is attached to.
+     *
+     * @param socketHandle Socket to set the option on.
+     * @param level Level of the option, as the STM32 sends it.
+     * @param optionName Name of the option, as the STM32 sends it.
+     * @param value Value to set.
+     *
+     * @return Pointer to the encoded request, nullptr if the buffer cannot be allocated.
+     */
+    uint8_t *EncodeSetSockOptRequest(int32_t socketHandle, int32_t level, int32_t optionName, int32_t value);
 
     /**
      * @brief Encode a poll request into a newly allocated buffer.

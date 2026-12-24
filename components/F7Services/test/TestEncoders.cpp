@@ -758,6 +758,60 @@ namespace TestEncoders
     }
 
     /**
+     * @brief Encode a getsockopt request into a newly allocated buffer.
+     *
+     * @param socketHandle Socket to read the option from.
+     * @param level Level of the option, as the STM32 sends it.
+     * @param optionName Name of the option, as the STM32 sends it.
+     *
+     * @return Pointer to the encoded request, nullptr if the buffer cannot be allocated.
+     */
+    uint8_t *EncodeGetSockOptRequest(const int32_t socketHandle, const int32_t level, const int32_t optionName)
+    {
+        auto *buffer = static_cast<uint8_t *>(pvPortMalloc(ENCODED_GET_SOCK_OPT_REQUEST_SIZE));
+
+        if (buffer == nullptr)
+        {
+            return (nullptr);
+        }
+
+        Encoders::EncodeInt32(socketHandle, buffer);
+        Encoders::EncodeInt32(level, buffer + 4);
+        Encoders::EncodeInt32(optionName, buffer + 8);
+
+        return (buffer);
+    }
+
+    /**
+     * @brief Encode a setsockopt request with an integer value into a newly allocated buffer.
+     *
+     * @param socketHandle Socket to set the option on.
+     * @param level Level of the option, as the STM32 sends it.
+     * @param optionName Name of the option, as the STM32 sends it.
+     * @param value Value to set.
+     *
+     * @return Pointer to the encoded request, nullptr if the buffer cannot be allocated.
+     */
+    uint8_t *EncodeSetSockOptRequest(const int32_t socketHandle, const int32_t level, const int32_t optionName, const int32_t value)
+    {
+        auto *buffer = static_cast<uint8_t *>(pvPortMalloc(ENCODED_SET_SOCK_OPT_REQUEST_SIZE));
+
+        if (buffer == nullptr)
+        {
+            return (nullptr);
+        }
+
+        Encoders::EncodeInt32(socketHandle, buffer);
+        Encoders::EncodeInt32(level, buffer + 4);
+        Encoders::EncodeInt32(optionName, buffer + 8);
+        Encoders::EncodeUInt32(sizeof(int32_t), buffer + 12);
+        Encoders::EncodeInt32(value, buffer + 16);
+        Encoders::EncodeInt32(sizeof(int32_t), buffer + 20);
+
+        return (buffer);
+    }
+
+    /**
      * @brief Encode a poll request into a newly allocated buffer.
      *
      * @param socketHandle Socket being polled.
