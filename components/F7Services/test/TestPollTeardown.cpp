@@ -3,14 +3,15 @@
  *
  *  Tests that a poll request has one owner at a time: that tearing one down wakes the worker blocked in
  *  poll(), waits for it to leave, and only then closes the wake socket and frees the request (issues #239
- *  and #395).
+ *  and #395).  Also tests that a poll that cannot be set up is answered with the reason (issue #696).
  *
- *  The worker is run in a task of the test's own rather than on the shared thread pool, whose semaphore is
- *  shared with the ThreadPool tests.  The sockets are lwIP's loopback, so no WiFi connection is needed.
+ *  The worker is run in a task of the test's own rather than on the shared thread pool, except in the test
+ *  that fills the pool.  The sockets are lwIP's loopback, so no WiFi connection is needed.
  */
 
 #include "sdkconfig.h"
 
+#include <cerrno>
 #include <fcntl.h>
 #include <sys/poll.h>
 #include <cstdint>
@@ -18,12 +19,17 @@
 #include "esp_heap_caps.h"
 #include "esp_netif.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/event_groups.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "unity.h"
 
+#include "Encoders.hpp"
+#include "Mapping.hpp"
 #include "MockMessageDispatcher.hpp"
+#include "SystemRequestHandler.hpp"
+#include "ThreadPool.hpp"
 #include "WiFiRequestHandler.hpp"
 
 /**
@@ -40,6 +46,16 @@
  * @brief Milliseconds to wait for a worker task to finish.
  */
 #define WORKER_TIMEOUT 3000
+
+/**
+ * @brief Number of workers in the shared thread pool, which is private to ThreadPool.
+ */
+#define SHARED_POOL_SIZE 5
+
+/**
+ * @brief An errno that no poll request fails with, left behind to show whether a failure sets its own.
+ */
+#define STALE_ERRNO ECONNRESET
 
 /**
  * @brief What the task running a worker is given.
@@ -270,6 +286,93 @@ public:
     static Message *NextMessage()
     {
         return ((_dispatcher->OutboundMessageQueueLength() > 0) ? _dispatcher->GetOutboundMessage() : nullptr);
+    }
+
+    /**
+     * @brief Give the STM32 a handle for a socket, as the Socket handler does.
+     *
+     * @param descriptor The socket.
+     *
+     * @return The handle.
+     */
+    static int32_t Register(const int descriptor)
+    {
+        //
+        //  The handler makes the mutex when it is constructed, and these tests may run without one.
+        //
+        if (WiFiRequestHandler::_socketHandlesMutex == nullptr)
+        {
+            WiFiRequestHandler::_socketHandlesMutex = xSemaphoreCreateMutex();
+            TEST_ASSERT_NOT_NULL(WiFiRequestHandler::_socketHandlesMutex);
+        }
+        return (WiFiRequestHandler::RegisterSocket(descriptor));
+    }
+
+    /**
+     * @brief Forget a handle made by Register().
+     *
+     * @param handle The handle.
+     */
+    static void Unregister(const int32_t handle)
+    {
+        WiFiRequestHandler::ReleaseSocket(handle);
+    }
+
+    /**
+     * @brief Send the Poll handler an STM32 request to set up a poll for input, with a stale errno in place.
+     *
+     * @param handle Handle of the socket to poll.
+     * @param requestId ID of the setup request.
+     *
+     * @return The result and errno the STM32 is sent.
+     */
+    static Esp32Messaging::IntegerAndErrnoResponse RequestSetup(const int32_t handle, const uint32_t requestId)
+    {
+        static const uint32_t REQUEST_LENGTH = 18;
+
+        auto *payload = static_cast<uint8_t *>(pvPortMalloc(REQUEST_LENGTH));
+        TEST_ASSERT_NOT_NULL(payload);
+        Encoders::EncodeInt32(handle, payload);
+        Encoders::EncodeUInt16(0x01, payload + 4); // POLLIN on NuttX.
+        Encoders::EncodeInt32(-1, payload + 6);
+        Encoders::EncodeInt32(1, payload + 10);
+        Encoders::EncodeUInt32(requestId, payload + 14);
+        Message *message = Message::CreateOnHeap(MessageTypes::Header, Esp32Interfaces::WiFi, WiFiFunction::Poll, StatusCodes::Failure, requestId, payload, REQUEST_LENGTH);
+        TEST_ASSERT_NOT_NULL(message);
+
+        //
+        //  The handler only polls while the network is connected.
+        //
+        EventGroupHandle_t const savedEventGroup = WiFiRequestHandler::_xWiFiEventGroup;
+        WiFiRequestHandler::_xWiFiEventGroup = xEventGroupCreate();
+        TEST_ASSERT_NOT_NULL(WiFiRequestHandler::_xWiFiEventGroup);
+        xEventGroupSetBits(WiFiRequestHandler::_xWiFiEventGroup, WiFiRequestHandler::WIFI_CONNECTED_BIT);
+        errno = STALE_ERRNO;
+        WiFiRequestHandler::Poll(message);
+        vEventGroupDelete(WiFiRequestHandler::_xWiFiEventGroup);
+        WiFiRequestHandler::_xWiFiEventGroup = savedEventGroup;
+
+        Message *answer = NextMessage();
+        TEST_ASSERT_NOT_NULL_MESSAGE(answer, "The setup request was not answered.");
+        TEST_ASSERT_EQUAL_UINT8(MessageTypes::Response, answer->MessageType);
+        TEST_ASSERT_EQUAL_UINT32(StatusCodes::CompletedOk, answer->StatusCode);
+        TEST_ASSERT_EQUAL_UINT32(8, answer->PayloadLength);
+        Esp32Messaging::IntegerAndErrnoResponse response = {};
+        response.Result = Encoders::ExtractInt32(answer->Payload);
+        response.ResponseErrno = Encoders::ExtractInt32(answer->Payload + 4);
+        Message::DeleteMessage(answer);
+        return (response);
+    }
+
+    /**
+     * @brief Call PollSetup without a request, with a stale errno in place.
+     *
+     * @return The errno it left, 0 if it did not fail.
+     */
+    static int SetupWithoutRequest()
+    {
+        errno = STALE_ERRNO;
+        return ((WiFiRequestHandler::PollSetup(nullptr) < 0) ? errno : 0);
     }
 
 private:
@@ -544,6 +647,93 @@ TEST_CASE("A teardown that cannot wake the poll leaves the request to the worker
     TEST_ASSERT_FALSE_MESSAGE(TestPollTeardown::IsOpen(wakeSocket), "The worker did not close the wake socket of an abandoned request.");
     TEST_ASSERT_TRUE_MESSAGE(heap_caps_check_integrity_all(true), "The heap was corrupted.");
     TEST_ASSERT_EQUAL_INT(0, TestPollTeardown::MessagesSent());
+
+    close(descriptor);
+    TestPollTeardown::Finish();
+}
+
+/**
+ * @brief Hold a worker of the shared thread pool until the test lets it go.
+ *
+ * @param parameter Semaphore the test gives once for each worker.
+ */
+static void HoldWorker(void *parameter)
+{
+    xSemaphoreTake(static_cast<SemaphoreHandle_t>(parameter), portMAX_DELAY);
+}
+
+TEST_CASE("Setting up a poll with the thread pool full is answered with ENOBUFS", CLASS_OF_TESTS)
+{
+    TestPollTeardown::Start();
+    const int descriptor = TestPollTeardown::OpenPolledSocket();
+    const int32_t handle = TestPollTeardown::Register(descriptor);
+    const uint32_t requestId = 0x00000696;
+    TestPollTeardown::MessagesSent();
+
+    SemaphoreHandle_t release = xSemaphoreCreateCounting(SHARED_POOL_SIZE, 0);
+    TEST_ASSERT_NOT_NULL(release);
+    for (int worker = 0; worker < SHARED_POOL_SIZE; worker++)
+    {
+        SystemRequestHandler::SharedThreadPool()->Execute(HoldWorker, release);
+    }
+
+    const Esp32Messaging::IntegerAndErrnoResponse refused = TestPollTeardown::RequestSetup(handle, requestId);
+    const size_t activeRequests = TestPollTeardown::ActiveRequests();
+
+    //
+    //  Let the workers go before checking anything, so that a failure does not leave the pool full.
+    //
+    for (int worker = 0; worker < SHARED_POOL_SIZE; worker++)
+    {
+        xSemaphoreGive(release);
+    }
+    vTaskDelay(WORKER_SETTLING_TIME / portTICK_PERIOD_MS);
+    vSemaphoreDelete(release);
+
+    TEST_ASSERT_EQUAL_INT32(-1, refused.Result);
+    TEST_ASSERT_EQUAL_INT32_MESSAGE(Mapping::NuttxErrno(ENOBUFS), refused.ResponseErrno, "The STM32 was not told that the thread pool was full.");
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, activeRequests, "The refused poll was left in the list.");
+
+    //
+    //  The STM32 can send the same request again once a worker is free.
+    //
+    const Esp32Messaging::IntegerAndErrnoResponse accepted = TestPollTeardown::RequestSetup(handle, requestId);
+    TEST_ASSERT_EQUAL_INT32_MESSAGE(0, accepted.Result, "The poll was refused with the workers free.");
+    TEST_ASSERT_EQUAL_INT(0, TestPollTeardown::Teardown(requestId));
+
+    TestPollTeardown::Unregister(handle);
+    close(descriptor);
+    TestPollTeardown::Finish();
+}
+
+TEST_CASE("A poll that cannot be set up is answered with the reason", CLASS_OF_TESTS)
+{
+    TestPollTeardown::Start();
+    const int descriptor = TestPollTeardown::OpenPolledSocket();
+    const int32_t handle = TestPollTeardown::Register(descriptor);
+    const uint32_t requestId = 0x00000697;
+    TestPollTeardown::MessagesSent();
+
+    //
+    //  The ID is already in use by another poll.
+    //
+    TestPollTeardown::Poll *activePoll = TestPollTeardown::Create(descriptor, POLLIN, requestId);
+    TEST_ASSERT_NOT_NULL(activePoll);
+    const Esp32Messaging::IntegerAndErrnoResponse duplicate = TestPollTeardown::RequestSetup(handle, requestId);
+    TestPollTeardown::Claim(activePoll, false);
+    TestPollTeardown::Release(activePoll);
+    TEST_ASSERT_EQUAL_INT32(-1, duplicate.Result);
+    TEST_ASSERT_EQUAL_INT32(Mapping::NuttxErrno(EEXIST), duplicate.ResponseErrno);
+
+    //
+    //  The handle is not one the STM32 was given.
+    //
+    TestPollTeardown::Unregister(handle);
+    const Esp32Messaging::IntegerAndErrnoResponse unknown = TestPollTeardown::RequestSetup(handle, requestId);
+    TEST_ASSERT_EQUAL_INT32(-1, unknown.Result);
+    TEST_ASSERT_EQUAL_INT32(Mapping::NuttxErrno(EBADF), unknown.ResponseErrno);
+
+    TEST_ASSERT_EQUAL_INT(EINVAL, TestPollTeardown::SetupWithoutRequest());
 
     close(descriptor);
     TestPollTeardown::Finish();

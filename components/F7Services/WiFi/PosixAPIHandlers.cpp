@@ -3651,13 +3651,14 @@ void WiFiRequestHandler::DumpActivePollRequests()
  *      How long to poll, in milliseconds.  Zero or less polls until the socket has an event.
  *
  *  @returns
- *      The request, nullptr if it could not be made or there is already one with this ID.
+ *      The request, nullptr with errno set if it could not be made or there is already one with this ID.
  */
 WiFiRequestHandler::ActivePoll *WiFiRequestHandler::CreateActivePoll(const int descriptor, const int32_t events, const uint32_t requestId, const int32_t timeoutMs)
 {
     auto *activePoll = static_cast<ActivePoll *>(pvPortMalloc(sizeof(ActivePoll)));
     if (activePoll == nullptr)
     {
+        errno = ENOMEM;
         return (nullptr);
     }
     memset(activePoll, 0, sizeof(ActivePoll));
@@ -3666,13 +3667,16 @@ WiFiRequestHandler::ActivePoll *WiFiRequestHandler::CreateActivePoll(const int d
     if (activePoll->Finished == nullptr)
     {
         ReleaseActivePoll(activePoll);
+        errno = ENOMEM;
         return (nullptr);
     }
 
     const int wakeSocket = OpenWakeSocket();
     if (wakeSocket < 0)
     {
+        const int savedErrno = errno;
         ReleaseActivePoll(activePoll);
+        errno = savedErrno;
         return (nullptr);
     }
 
@@ -3691,6 +3695,7 @@ WiFiRequestHandler::ActivePoll *WiFiRequestHandler::CreateActivePoll(const int d
     {
         TRACE_MESSAGE("CreateActivePoll: Duplicate setup message ID 0x%08x, rejecting", static_cast<uint>(requestId));
         ReleaseActivePoll(activePoll);
+        errno = EEXIST;
     }
     return (activePoll);
 }
@@ -3700,6 +3705,10 @@ WiFiRequestHandler::ActivePoll *WiFiRequestHandler::CreateActivePoll(const int d
  *
  *  @param vpMessage
  *      Message structure containing the parameters for the poll method.
+ *
+ *  @returns
+ *      0 if a worker has been given the request.  -1 with errno set if not, ENOBUFS when the thread pool
+ *      has no worker free, as for the other socket calls (issue #696).
  */
 int WiFiRequestHandler::PollSetup(void * const vpMessage)
 {
@@ -3708,12 +3717,14 @@ int WiFiRequestHandler::PollSetup(void * const vpMessage)
     int result = 0;
     if (vpMessage == nullptr)
     {
+        errno = EINVAL;
         return (-1);
     }
     auto * const request = static_cast<Esp32Messaging::PollRequest *>(vpMessage);
     int descriptor = -1;
     if (!FindSocket(request->SocketHandle, &descriptor))
     {
+        errno = EBADF;
         return (-1);
     }
 
@@ -3748,6 +3759,7 @@ int WiFiRequestHandler::PollSetup(void * const vpMessage)
         _pollRequests.erase(request->SetupMessageId);
         UnlockPollRequests();
         ReleaseActivePoll(activePoll);
+        errno = ENOBUFS;
         return (-1);
     }
 
