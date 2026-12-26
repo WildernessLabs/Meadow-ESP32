@@ -36,4 +36,4 @@ The managed application uses these to check the files it has been given before i
 
 An MD5 detects accidental corruption of a file.  It does not detect deliberate substitution, because anyone who can replace the file can replace its checksum.  With the current mechanism the ESP32 side has no way to reject a substituted image: Secure Boot is not enabled and the images are not signed.
 
-Checking a strong digest or a signature before flashing is therefore the responsibility of the managed application, which performs the update and so is the only place the check can be made.  Enabling Secure Boot on the ESP32 is a separate decision, tracked in issue #265.
+Checking a strong digest or a signature before flashing is therefore the responsibility of the managed application, which performs the update and so is the only place the check can be made.  Secure Boot is not planned for the ESP32 at present, and the risk of a substituted image is accepted (issue #265).
