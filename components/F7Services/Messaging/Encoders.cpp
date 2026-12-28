@@ -407,8 +407,10 @@ uint32_t Encoders::ProgressiveCRC32(const uint32_t currentChecksum, const uint8_
  *  A packet is well formed when:
  *      - the buffer holds a header and the four bytes at the end that are ignored, and no more than one frame;
  *      - the packet is no longer than Message::MAXIMUM_PACKET_SIZE;
- *      - unless only the header is wanted, the packet lies inside the bytes received after the header, and a
- *        message that announces a payload carries some of it in this packet (issues #216 and #267).
+ *      - unless only the header is wanted, the packet lies inside the bytes received after the header, a
+ *        message that announces a payload carries some of it in this packet (issues #216 and #267), and a
+ *        message that announces no payload carries no packet.  ExtractMessage() gives such a message no
+ *        payload buffer, so a packet length on it would have it claim bytes it does not hold (issue #632).
  *
  *  @param buffer
  *      Byte (uint8_t) array containing the encoded message.
@@ -438,7 +440,7 @@ bool Encoders::PacketIsWellFormed(const uint8_t *buffer, const uint32_t bufferLe
     {
         const uint32_t payloadLength = ExtractUInt32(buffer + Message::HEADER_SIZE - sizeof(uint32_t));
         const bool packetFits = ((Message::HEADER_SIZE + static_cast<uint32_t>(packetLength)) <= (bufferLength - Message::SPI_MESSAGE_OVERHEAD));
-        const bool packetCarriesPayload = ((payloadLength == 0) || (packetLength > 0));
+        const bool packetCarriesPayload = ((payloadLength == 0) == (packetLength == 0));
         if (!packetFits || !packetCarriesPayload)
         {
             return (false);

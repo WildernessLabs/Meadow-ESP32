@@ -369,6 +369,34 @@ TEST_CASE("ExtractMessage refuses a message that announces a payload and carries
     Message::DeleteMessage(message);
 }
 
+TEST_CASE("ExtractMessage refuses a packet that carries bytes for a message that announces no payload", CLASS_OF_TESTS)
+{
+    //
+    //  A message announcing no payload is given no payload buffer, so a packet length on it claimed bytes the
+    //  message did not hold, and a continuation of a message being put together copied from a null pointer
+    //  (issue #632).
+    //
+    Message *message = CreateMessage();
+    uint8_t *frame = EncodeIntoFrame(message);
+    Encoders::EncodeUInt32(0, frame + PAYLOAD_LENGTH_OFFSET);
+    Reseal(frame, Message::MAXIMUM_SPI_FRAME_SIZE);
+
+    TEST_ASSERT_FALSE_MESSAGE(Encoders::PacketIsWellFormed(frame, Message::MAXIMUM_SPI_FRAME_SIZE, false), "A packet carrying bytes for a message with no payload was judged well formed.");
+    TEST_ASSERT_NULL_MESSAGE(Encoders::ExtractMessage(frame, Message::MAXIMUM_SPI_FRAME_SIZE, false), "A packet carrying bytes for a message with no payload was extracted.");
+
+    //
+    //  A header on its own does not look at the packet, so it is still what it was.
+    //
+    Message *header = Encoders::ExtractMessage(frame, Message::MAXIMUM_SPI_FRAME_SIZE, true);
+    TEST_ASSERT_NOT_NULL(header);
+    TEST_ASSERT_EQUAL_UINT32(0, header->PayloadLength);
+    TEST_ASSERT_EQUAL_UINT16(PAYLOAD_LENGTH, header->PacketLength);
+    Message::DeleteMessage(header);
+
+    vPortFree(frame);
+    Message::DeleteMessage(message);
+}
+
 /**
  * @brief Set the CRC in an encoded packet to a value that cannot be right.
  *
