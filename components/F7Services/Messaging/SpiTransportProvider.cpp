@@ -566,33 +566,43 @@ spi_slave_transaction_t *SpiTransportProvider::ProcessTransportMessage(const Mes
         response.Function = TransportFunction::SendResponse;
         response.StatusCode = StatusCodes::CompletedOk;
         response.MessageID = request->MessageID;
-        if (OutboundMessageQueueLength() > 0)
+        _outboundMessage = (OutboundMessageQueueLength() > 0) ? GetOutboundMessage() : nullptr;
+        if (_outboundMessage == nullptr)
         {
-            _outboundMessage = GetOutboundMessage();
-            if (_outboundMessage)
-            {
-                _outboundMessage->PacketOffset = 0; // Initial state for the packet.
-                _outboundMessage->PacketLength = 0;
+            //
+            //  There is nothing to send, but the STM32 does not stop at the details: whatever their status it
+            //  goes on to read a packet and to acknowledge it.  So it is given a packet that has no payload and
+            //  says there is nothing waiting, and the exchange ends as any other does (issue #631).
+            //
+            response.StatusCode = StatusCodes::NoMessagesWaiting;
+            _outboundMessage = Message::CreateOnHeap(response.MessageType, response.Interface, response.Function, StatusCodes::NoMessagesWaiting, request->MessageID, nullptr, 0);
+        }
+        if (_outboundMessage != nullptr)
+        {
+            _outboundMessage->PacketOffset = 0; // Initial state for the packet.
+            _outboundMessage->PacketLength = 0;
 
-                TRACE_MESSAGE("%s", "");
-                TRACE_MESSAGE("Preparing to send message:");
-                Logging::DumpMessage(COMPONENT_NAME, _outboundMessage);
-                TRACE_MESSAGE("%s", "");
+            TRACE_MESSAGE("%s", "");
+            TRACE_MESSAGE("Preparing to send message:");
+            Logging::DumpMessage(COMPONENT_NAME, _outboundMessage);
+            TRACE_MESSAGE("%s", "");
 
-                _currentState = SendingPacketDetails;
-                response.PayloadLength = _outboundMessage->PayloadLength;
-            }
+            response.PayloadLength = _outboundMessage->PayloadLength;
+            _currentState = SendingPacketDetails;
         }
         else
         {
-            response.StatusCode = StatusCodes::NoMessagesWaiting;
+            //
+            //  No memory for the packet, so the details are all there is to send.  They are sent as an
+            //  acknowledgement is, after which the machine waits for a packet.
+            //
+            _currentState = AcknowledgingPacket;
         }
         newTransaction = CreateSpiTransaction(nullptr);
         if (!Encoders::EncodeMessage(&response, _txBuffer, Message::MAXIMUM_SPI_FRAME_SIZE, true))
         {
             ERROR_MESSAGE("ProcessTransportMessage: the response could not be encoded; sending an empty frame.");
         }
-        _currentState = SendingPacketDetails;
     }
     else
     {
@@ -837,9 +847,6 @@ spi_slave_transaction_t *SpiTransportProvider::PacketDetailsSent(spi_slave_trans
 {
     TRACE_MESSAGE("PacketDetailsSent: Enter");
     DeleteTransaction(transaction);
-    //
-    //  TODO: Deal with errors (outbound message is null etc.)
-    //
     spi_slave_transaction_t *newTransaction;
     if (_outboundMessage)
     {
@@ -854,8 +861,13 @@ spi_slave_transaction_t *SpiTransportProvider::PacketDetailsSent(spi_slave_trans
     }
     else
     {
-        TRACE_MESSAGE("Outbound message is null");
+        //
+        //  There is nothing to send, so the exchange is over.  Staying in this state would take every later
+        //  frame for the end of the details and swallow every request (issue #631).
+        //
+        ERROR_MESSAGE("PacketDetailsSent: there is no outbound message to send, going back to WaitingForPacket.");
         newTransaction = CreateSpiTransaction(nullptr);
+        _currentState = WaitingForPacket;
     }
     TRACE_MESSAGE("PacketDetailsSent: Exit");
     return (newTransaction);

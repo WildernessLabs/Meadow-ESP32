@@ -1122,7 +1122,12 @@ TEST_CASE("A request for a response is answered with the details of the message 
     TEST_ASSERT_EQUAL_UINT32(REQUEST_ID + 1, answer->MessageID);
     TEST_ASSERT_EQUAL_UINT32(0, answer->PayloadLength);
     Message::DeleteMessage(answer);
-    TEST_ASSERT_NULL(TestSpiTransportProvider::GetOutboundMessage(provider));
+    Message *nothing = TestSpiTransportProvider::GetOutboundMessage(provider);
+    TEST_ASSERT_NOT_NULL_MESSAGE(nothing, "There was no packet to follow the details, which the STM32 reads whatever their status (issue #631).");
+    TEST_ASSERT_EQUAL_UINT32(StatusCodes::NoMessagesWaiting, nothing->StatusCode);
+    TEST_ASSERT_EQUAL_INT(TestSpiTransportProvider::SendingPacketDetailsState(), TestSpiTransportProvider::GetState());
+    Message::DeleteMessage(nothing);
+    TestSpiTransportProvider::SetOutboundMessage(provider, nullptr);
     TestSpiTransportProvider::ResetState();
 
     if (madeQueue)
@@ -1212,6 +1217,8 @@ TEST_CASE("The SPI transaction path works with no heap left", CLASS_OF_TESTS)
     memcpy(unknownFunctionFrame, unknownFunction->tx_buffer, HEADER_FRAME_COPY_SIZE);
     TestSpiTransportProvider::SetState(TestSpiTransportProvider::AcknowledgingState());
     spi_slave_transaction_t *noMessages = TestSpiTransportProvider::CallProcessTransportMessage(provider, responseRequest);
+    const int stateAfterNoMessages = TestSpiTransportProvider::GetState();
+    const bool madeOutboundMessage = (TestSpiTransportProvider::GetOutboundMessage(provider) != nullptr);
     TestSpiTransportProvider::ResetState();
     //
     //  The receive buffer is shared too, and making the transactions above cleared it.
@@ -1228,6 +1235,8 @@ TEST_CASE("The SPI transaction path works with no heap left", CLASS_OF_TESTS)
     TEST_ASSERT_NOT_NULL_MESSAGE(acknowledgement, "No acknowledgement could be made with no heap left.");
     TEST_ASSERT_NOT_NULL_MESSAGE(unknownFunction, "An unknown transport function could not be refused with no heap left.");
     TEST_ASSERT_NOT_NULL_MESSAGE(noMessages, "A request for a response could not be answered with no heap left.");
+    TEST_ASSERT_FALSE(madeOutboundMessage);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(TestSpiTransportProvider::AcknowledgingState(), stateAfterNoMessages, "The machine went on to send a message it had no memory for (issue #631).");
     TEST_ASSERT_NOT_NULL_MESSAGE(crcError, "A frame that failed its CRC could not be refused with no heap left.");
 
     //
@@ -1338,6 +1347,120 @@ TEST_CASE("Only the bytes received decide whether a transaction carried anything
     transaction->trans_len = 0;
     next = TestSpiTransportProvider::CallHandleTransaction(provider, transaction);
     TEST_ASSERT_EQUAL_PTR_MESSAGE(transaction, next, "A transaction that received nothing was taken for data.");
+
+    TestSpiTransportProvider::CallDeleteTransaction(provider, next);
+    TestSpiTransportProvider::ResetState();
+}
+
+/**
+ * @brief Put a message from the STM32 in a transaction's receive buffer, as a header frame sealed with a CRC over all of it.
+ *
+ * @param transaction Transaction to receive it.
+ * @param messageType Type of the message.
+ * @param messageId ID of the message.
+ */
+static void ReceiveTransportMessage(spi_slave_transaction_t *transaction, const uint8_t messageType, const uint32_t messageId)
+{
+    Message *message = Message::CreateOnHeap(messageType, Esp32Interfaces::Transport, TransportFunction::SendResponse, StatusCodes::CompletedOk, messageId, nullptr, 0);
+    TEST_ASSERT_NOT_NULL(message);
+    const uint32_t frameLength = TestSpiTransportProvider::GetHeaderFrameSize();
+    auto *buffer = static_cast<uint8_t *>(transaction->rx_buffer);
+    memset(buffer, 0, Message::MAXIMUM_SPI_FRAME_SIZE);
+    TEST_ASSERT_TRUE(Encoders::EncodeMessage(message, buffer, Message::MAXIMUM_SPI_FRAME_SIZE, false));
+    Message::DeleteMessage(message);
+    Encoders::EncodeUInt32(0, buffer + Message::CRC_OFFSET);
+    Encoders::EncodeUInt32(Encoders::CRC32(buffer, frameLength - Message::SPI_MESSAGE_OVERHEAD), buffer + Message::CRC_OFFSET);
+    transaction->trans_len = frameLength * 8;
+}
+
+/**
+ * @brief Check the frame the STM32 is about to read says that there is nothing waiting.
+ *
+ * @param transaction Transaction holding the frame.
+ * @param messageId ID the frame should carry.
+ * @param headerOnly true for the details, false for the packet, as the STM32 decodes each of them.
+ */
+static void CheckNothingWaiting(const spi_slave_transaction_t *transaction, const uint32_t messageId, const bool headerOnly)
+{
+    TEST_ASSERT_NOT_NULL(transaction);
+    Message *decoded = Encoders::ExtractMessage(static_cast<const uint8_t *>(transaction->tx_buffer), TestSpiTransportProvider::GetHeaderFrameSize(), headerOnly);
+    TEST_ASSERT_NOT_NULL_MESSAGE(decoded, headerOnly ? "The request for a response was not answered." : "The STM32 had no packet to read after the details.");
+    TEST_ASSERT_EQUAL_UINT8(MessageTypes::Transport | MessageTypes::Ack, decoded->MessageType);
+    TEST_ASSERT_EQUAL_UINT32(StatusCodes::NoMessagesWaiting, decoded->StatusCode);
+    TEST_ASSERT_EQUAL_UINT32(messageId, decoded->MessageID);
+    TEST_ASSERT_EQUAL_UINT32(0, decoded->PayloadLength);
+    TEST_ASSERT_EQUAL_UINT16(0, decoded->PacketLength);
+    Message::DeleteMessage(decoded);
+}
+
+/**
+ * @brief Check that the link still answers after the STM32 asks for a response when there is none.
+ *
+ *  Runs the four frames the STM32 clocks (espcp_get_message): the request, the details, a packet and its
+ *  acknowledgement.  It clocks all four whatever the status in the details.  The exchange is run twice, because
+ *  the first used to leave the machine sending the details of a message that did not exist, and every later
+ *  request was swallowed and answered with an empty frame (issue #631).
+ */
+TEST_CASE("A request for a response with nothing to send leaves the link answering requests", CLASS_OF_TESTS)
+{
+    SpiTransportProvider *provider = EnsureProvider();
+    ResetIncomingMessage();
+    const bool madeQueue = TestSpiTransportProvider::EnsureOutboundQueue();
+    TestSpiTransportProvider::SetOutboundMessage(provider, nullptr);
+    TestSpiTransportProvider::ResetState();
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, QueuedMessageCount(), "The outbound queue is not empty, so this tests nothing.");
+
+    spi_slave_transaction_t *transaction = TestSpiTransportProvider::CallCreateSpiTransaction(provider, nullptr);
+    for (uint32_t messageId = 41; messageId <= 42; messageId++)
+    {
+        ReceiveTransportMessage(transaction, MessageTypes::Transport, messageId);
+        transaction = TestSpiTransportProvider::CallHandleTransaction(provider, transaction);
+        CheckNothingWaiting(transaction, messageId, true);
+
+        //
+        //  The STM32 sends nothing in the two frames it reads.
+        //
+        transaction->trans_len = TestSpiTransportProvider::GetHeaderFrameSize() * 8;
+        transaction = TestSpiTransportProvider::CallHandleTransaction(provider, transaction);
+        CheckNothingWaiting(transaction, messageId, false);
+
+        transaction->trans_len = TestSpiTransportProvider::GetHeaderFrameSize() * 8;
+        transaction = TestSpiTransportProvider::CallHandleTransaction(provider, transaction);
+        TEST_ASSERT_NOT_NULL(transaction);
+
+        ReceiveTransportMessage(transaction, MessageTypes::Ack, messageId);
+        transaction = TestSpiTransportProvider::CallHandleTransaction(provider, transaction);
+        TEST_ASSERT_NOT_NULL(transaction);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(TestSpiTransportProvider::WaitingState(), TestSpiTransportProvider::GetState(), "The machine did not go back to waiting for a packet.");
+        TEST_ASSERT_NULL(TestSpiTransportProvider::GetOutboundMessage(provider));
+        TEST_ASSERT_EQUAL_UINT32(0, QueuedMessageCount());
+    }
+
+    TestSpiTransportProvider::CallDeleteTransaction(provider, transaction);
+    TestSpiTransportProvider::ResetState();
+    if (madeQueue)
+    {
+        TestSpiTransportProvider::ReleaseOutboundQueue();
+    }
+}
+
+/**
+ * @brief Check that the machine does not stay in the details state when there is no outbound message.
+ *
+ *  The state used to be kept, so every later frame was taken for the end of the details (issue #631).
+ */
+TEST_CASE("Sending details with no outbound message goes back to waiting for a packet", CLASS_OF_TESTS)
+{
+    SpiTransportProvider *provider = EnsureProvider();
+    ResetIncomingMessage();
+    TestSpiTransportProvider::SetOutboundMessage(provider, nullptr);
+    TestSpiTransportProvider::SetState(TestSpiTransportProvider::SendingPacketDetailsState());
+
+    spi_slave_transaction_t *transaction = TestSpiTransportProvider::CallCreateSpiTransaction(provider, nullptr);
+    transaction->trans_len = TestSpiTransportProvider::GetHeaderFrameSize() * 8;
+    spi_slave_transaction_t *next = TestSpiTransportProvider::CallHandleTransaction(provider, transaction);
+    TEST_ASSERT_NOT_NULL_MESSAGE(next, "Sending details with no outbound message returned no transaction.");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(TestSpiTransportProvider::WaitingState(), TestSpiTransportProvider::GetState(), "The machine stayed in the details state with nothing to send.");
 
     TestSpiTransportProvider::CallDeleteTransaction(provider, next);
     TestSpiTransportProvider::ResetState();

@@ -208,6 +208,12 @@ sequenceDiagram
     else Nothing waiting
         STM32->>ESP32: Clock a header frame
         ESP32-->>STM32: Transport ACK, status NoMessagesWaiting
+        Note over ESP32: SendingPacketDetails → SendingPacket
+        STM32->>ESP32: Clock a packet
+        ESP32-->>STM32: Packet with no payload, status NoMessagesWaiting
+        Note over ESP32: SendingPacket → WaitingForPacketAcknowledgement
+        STM32->>ESP32: ACK
+        Note over ESP32: → WaitingForPacket
     end
 ```
 
