@@ -545,6 +545,121 @@ TEST_CASE("ProcessInboundPacket rejects a PayloadLength above the protocol maxim
 }
 
 /**
+ * @brief Payload length of the multi-packet message the continuation tests put together.
+ */
+#define MULTI_PACKET_PAYLOAD_LENGTH 100
+
+/**
+ * @brief Number of bytes in each packet of the multi-packet message the continuation tests put together.
+ */
+#define MULTI_PACKET_PACKET_LENGTH 4
+
+/**
+ * @brief Start a multi-packet message by sending its first packet, and check that it was accepted.
+ *
+ * @param provider The shared SpiTransportProvider.
+ */
+static void StartMultiPacketMessage(SpiTransportProvider *provider)
+{
+    Message *first = BuildPacket(MULTI_PACKET_PACKET_LENGTH, MULTI_PACKET_PAYLOAD_LENGTH);
+    spi_slave_transaction_t *transaction = TestSpiTransportProvider::CallProcessInboundPacket(provider, first);
+
+    uint8_t messageType = 0;
+    uint32_t statusCode = 0;
+    DecodeAndFreeAcknowledgement(transaction, &messageType, &statusCode);
+    TEST_ASSERT_EQUAL(MessageTypes::Ack, messageType);
+    TEST_ASSERT_NOT_NULL_MESSAGE(TestSpiTransportProvider::GetIncomingMessage(provider), "The first packet of the message was not kept.");
+}
+
+/**
+ * @brief Check that a continuation packet carrying no payload buffer is refused rather than copied from.
+ *
+ *  Regression check for issue #632.  A packet whose header announces no payload but a packet length is
+ *  given no payload buffer by ExtractMessage, and before the fix a continuation like that passed the
+ *  bounds check against the message being put together and was copied from a null pointer
+ *  (LoadProhibited, and the board resets).
+ */
+TEST_CASE("ProcessInboundPacket refuses a continuation packet that carries no payload", CLASS_OF_TESTS)
+{
+    SpiTransportProvider *provider = EnsureProvider();
+    ResetIncomingMessage();
+    StartMultiPacketMessage(provider);
+
+    //
+    //  As ExtractMessage returned it before the fix: the same message, no payload, no buffer, and a packet length.
+    //
+    Message *continuation = Message::CreateOnHeap(MessageTypes::Header, Esp32Interfaces::System, 0, StatusCodes::CompletedOk, 1, nullptr, 0);
+    TEST_ASSERT_NOT_NULL(continuation);
+    continuation->PacketOffset = MULTI_PACKET_PACKET_LENGTH;
+    continuation->PacketLength = MULTI_PACKET_PACKET_LENGTH;
+
+    spi_slave_transaction_t *transaction = TestSpiTransportProvider::CallProcessInboundPacket(provider, continuation);
+
+    uint8_t messageType = 0;
+    uint32_t statusCode = 0;
+    DecodeAndFreeAcknowledgement(transaction, &messageType, &statusCode);
+    TEST_ASSERT_EQUAL(MessageTypes::Nak, messageType);
+    TEST_ASSERT_EQUAL(StatusCodes::InvalidPacket, statusCode);
+    TEST_ASSERT_NULL_MESSAGE(TestSpiTransportProvider::GetIncomingMessage(provider), "The message being put together was kept after a bad continuation.");
+}
+
+/**
+ * @brief Check that a continuation packet announcing a different payload length from the message being
+ *  put together is refused.
+ *
+ *  Regression check for issue #632: a continuation belongs to the message only when it announces the same
+ *  payload, whatever its offset and length.
+ */
+TEST_CASE("ProcessInboundPacket refuses a continuation packet whose payload length differs from the message", CLASS_OF_TESTS)
+{
+    SpiTransportProvider *provider = EnsureProvider();
+    ResetIncomingMessage();
+    StartMultiPacketMessage(provider);
+
+    Message *continuation = BuildPacket(MULTI_PACKET_PACKET_LENGTH, MULTI_PACKET_PAYLOAD_LENGTH / 2);
+    continuation->PacketOffset = MULTI_PACKET_PACKET_LENGTH;
+
+    spi_slave_transaction_t *transaction = TestSpiTransportProvider::CallProcessInboundPacket(provider, continuation);
+
+    uint8_t messageType = 0;
+    uint32_t statusCode = 0;
+    DecodeAndFreeAcknowledgement(transaction, &messageType, &statusCode);
+    TEST_ASSERT_EQUAL(MessageTypes::Nak, messageType);
+    TEST_ASSERT_EQUAL(StatusCodes::InvalidPacket, statusCode);
+    TEST_ASSERT_NULL_MESSAGE(TestSpiTransportProvider::GetIncomingMessage(provider), "The message being put together was kept after a bad continuation.");
+}
+
+/**
+ * @brief Check that a continuation packet of a well formed message is still accepted and copied into it.
+ *
+ *  The success path the checks for issue #632 sit next to: a mistake in them would refuse a good
+ *  continuation.  The message is not completed, so nothing is handed to the dispatcher.
+ */
+TEST_CASE("ProcessInboundPacket accepts the continuation packets of a multi-packet message", CLASS_OF_TESTS)
+{
+    SpiTransportProvider *provider = EnsureProvider();
+    ResetIncomingMessage();
+    StartMultiPacketMessage(provider);
+
+    Message *continuation = BuildPacket(MULTI_PACKET_PACKET_LENGTH, MULTI_PACKET_PAYLOAD_LENGTH);
+    continuation->PacketOffset = MULTI_PACKET_PACKET_LENGTH;
+
+    spi_slave_transaction_t *transaction = TestSpiTransportProvider::CallProcessInboundPacket(provider, continuation);
+
+    uint8_t messageType = 0;
+    uint32_t statusCode = 0;
+    DecodeAndFreeAcknowledgement(transaction, &messageType, &statusCode);
+    TEST_ASSERT_EQUAL(MessageTypes::Ack, messageType);
+    TEST_ASSERT_EQUAL(StatusCodes::CompletedOk, statusCode);
+    Message *incoming = TestSpiTransportProvider::GetIncomingMessage(provider);
+    TEST_ASSERT_NOT_NULL_MESSAGE(incoming, "A good continuation ended the message being put together.");
+    TEST_ASSERT_EQUAL_UINT8(0, incoming->Payload[MULTI_PACKET_PACKET_LENGTH]);
+    TEST_ASSERT_EQUAL_UINT8(MULTI_PACKET_PACKET_LENGTH - 1, incoming->Payload[(2 * MULTI_PACKET_PACKET_LENGTH) - 1]);
+
+    ResetIncomingMessage();
+}
+
+/**
  * @brief Check that an acknowledgement transaction holds nothing from the message it was made from.
  *
  *  CreateAcknowledgementTransaction deletes its copy of the message as soon as the

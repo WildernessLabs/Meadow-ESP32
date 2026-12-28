@@ -629,7 +629,13 @@ spi_slave_transaction_t *SpiTransportProvider::ProcessInboundPacket(Message *pac
         if (_incomingMessage->MessageID == packet->MessageID)
         {
             TRACE_MESSAGE("Packet matches incoming packet");
-            if (std::cmp_less_equal(packet->PacketOffset + packet->PacketLength, _incomingMessage->PayloadLength))
+            //
+            //  A continuation has to carry its bytes and belong to the message being put together: one with no
+            //  payload buffer, or announcing a different payload length, is from an STM32 that is working but
+            //  wrong, and copying from it would read through a null pointer (issue #632).
+            //
+            const bool packetBelongsToMessage = (packet->Payload != nullptr) && (packet->PayloadLength == _incomingMessage->PayloadLength);
+            if (packetBelongsToMessage && std::cmp_less_equal(packet->PacketOffset + packet->PacketLength, _incomingMessage->PayloadLength))
             {
                 TRACE_MESSAGE("Copying data.");
                 memcpy(static_cast<void *>(_incomingMessage->Payload + packet->PacketOffset), static_cast<const void *>(packet->Payload), packet->PacketLength);
