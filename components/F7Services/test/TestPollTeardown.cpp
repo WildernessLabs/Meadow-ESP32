@@ -50,7 +50,7 @@
 /**
  * @brief Number of workers in the shared thread pool, which is private to ThreadPool.
  */
-#define SHARED_POOL_SIZE 5
+#define SHARED_POOL_SIZE 8
 
 /**
  * @brief An errno that no poll request fails with, left behind to show whether a failure sets its own.

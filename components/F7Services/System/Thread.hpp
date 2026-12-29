@@ -32,8 +32,11 @@ class Thread
 private:
     /**
      *  @brief Stack size for the threads.
+     *
+     *  The socket calls used at most 1312 bytes when measured on a board (issue #616).  With 8 KB
+     *  stacks, a pool of 8 threads leaves too little memory for Bluetooth to start.
      */
-    static constexpr uint32_t TASK_STACK_SIZE = 8192;
+    static constexpr uint32_t TASK_STACK_SIZE = 4096;
 
     /**
      *  @brief Name used to identify this thread.

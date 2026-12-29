@@ -30,7 +30,7 @@ private:
     /**
      *  @brief Size of the thread pool.
      */
-    static constexpr int THREAD_POOL_SIZE = 5;
+    static constexpr int THREAD_POOL_SIZE = 8;
 
     /**
      * @brief Timeout duration (in milliseconds) for acquiring a semaphore representing thread availability in the thread pool.

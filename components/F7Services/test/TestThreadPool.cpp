@@ -19,6 +19,7 @@
 #include "freertos/semphr.h"
 
 #include "Globals.hpp"
+#include "SystemRequestHandler.hpp"
 #include "ThreadPool.hpp"
 #include "Exceptions/ThreadPoolException.hpp"
 
@@ -37,7 +38,7 @@
  * @note THREAD_POOL_SIZE is private to the ThreadPool, so the value is repeated here.
  *       The test that fills the pool checks that this is still the right number.
  */
-#define EXPECTED_THREAD_POOL_SIZE 5
+#define EXPECTED_THREAD_POOL_SIZE 8
 
 /**
  * @brief Milliseconds a method holds a thread for while the pool is being filled.
@@ -115,29 +116,16 @@ class TestThreadPoolTokens
 {
 public:
     /**
-     * @brief Make a pool for a test.
+     * @brief The pool to test, which is the firmware's own.
      *
-     *  The token semaphore is shared by every ThreadPool, so making a pool replaces the one that the
-     *  firmware's shared pool uses, and deleting the pool deletes it.  It is kept here so that DeletePool()
-     *  can put it back for the tests that use the shared pool.
+     *  The firmware only ever has this one, and a second pool would need another stack for each
+     *  thread.  Each test waits for its methods to finish, so it leaves every thread free for the next.
      *
-     * @return The pool, released with DeletePool().
+     * @return The pool, which the test must not delete.
      */
-    static ThreadPool *CreatePool()
+    static ThreadPool *Pool()
     {
-        _savedThreadsAvailable = ThreadPool::_threadsAvailable;
-        return (new ThreadPool());
-    }
-
-    /**
-     * @brief Delete a pool made by CreatePool() and put back the token semaphore that was there before it.
-     *
-     * @param pool Pool to delete.
-     */
-    static void DeletePool(const ThreadPool *pool)
-    {
-        delete pool;
-        ThreadPool::_threadsAvailable = _savedThreadsAvailable;
+        return (SystemRequestHandler::SharedThreadPool());
     }
 
     /**
@@ -162,15 +150,7 @@ public:
     {
         return (uxSemaphoreGetCount(ThreadPool::_threadsAvailable));
     }
-
-private:
-    /**
-     * @brief The token semaphore that was in place before the test made its pool.
-     */
-    static SemaphoreHandle_t _savedThreadsAvailable;
 };
-
-SemaphoreHandle_t TestThreadPoolTokens::_savedThreadsAvailable = nullptr;
 
 /**
  * @brief Check that the pool runs a method that is given to it.
@@ -179,7 +159,7 @@ TEST_CASE("ThreadPool executes a method", CLASS_OF_TESTS)
 {
     ResetCounters();
 
-    auto *pool = TestThreadPoolTokens::CreatePool();
+    auto *pool = TestThreadPoolTokens::Pool();
     TEST_ASSERT_NOT_NULL(pool);
 
     pool->Execute(QuickMethod, nullptr);
@@ -187,8 +167,6 @@ TEST_CASE("ThreadPool executes a method", CLASS_OF_TESTS)
 
     TEST_ASSERT_EQUAL(1, _methodsStarted.load());
     TEST_ASSERT_EQUAL(1, _methodsFinished.load());
-
-    TestThreadPoolTokens::DeletePool(pool);
 }
 
 /**
@@ -198,7 +176,7 @@ TEST_CASE("ThreadPool runs several methods at once", CLASS_OF_TESTS)
 {
     ResetCounters();
 
-    auto *pool = TestThreadPoolTokens::CreatePool();
+    auto *pool = TestThreadPoolTokens::Pool();
     TEST_ASSERT_NOT_NULL(pool);
 
     for (int index = 0; index < EXPECTED_THREAD_POOL_SIZE; index++)
@@ -216,8 +194,6 @@ TEST_CASE("ThreadPool runs several methods at once", CLASS_OF_TESTS)
 
     vTaskDelay((OCCUPYING_METHOD_DURATION + METHOD_SETTLING_TIME) / portTICK_PERIOD_MS);
     TEST_ASSERT_EQUAL(EXPECTED_THREAD_POOL_SIZE, _methodsFinished.load());
-
-    TestThreadPoolTokens::DeletePool(pool);
 }
 
 /**
@@ -236,7 +212,7 @@ TEST_CASE("ThreadPool refuses work when it is full", CLASS_OF_TESTS)
     //
     _occupyingMethodDuration.store(POOL_ACQUIRE_TIMEOUT + (2 * METHOD_SETTLING_TIME));
 
-    auto *pool = TestThreadPoolTokens::CreatePool();
+    auto *pool = TestThreadPoolTokens::Pool();
     TEST_ASSERT_NOT_NULL(pool);
 
     for (int index = 0; index < EXPECTED_THREAD_POOL_SIZE; index++)
@@ -269,8 +245,6 @@ TEST_CASE("ThreadPool refuses work when it is full", CLASS_OF_TESTS)
 
     vTaskDelay((_occupyingMethodDuration.load() + METHOD_SETTLING_TIME) / portTICK_PERIOD_MS);
     TEST_ASSERT_EQUAL(EXPECTED_THREAD_POOL_SIZE, _methodsFinished.load());
-
-    TestThreadPoolTokens::DeletePool(pool);
 }
 
 /**
@@ -280,7 +254,7 @@ TEST_CASE("ThreadPool reuses a thread once its method has finished", CLASS_OF_TE
 {
     ResetCounters();
 
-    auto *pool = TestThreadPoolTokens::CreatePool();
+    auto *pool = TestThreadPoolTokens::Pool();
     TEST_ASSERT_NOT_NULL(pool);
 
     //
@@ -301,8 +275,6 @@ TEST_CASE("ThreadPool reuses a thread once its method has finished", CLASS_OF_TE
 
     TEST_ASSERT_EQUAL(expected, _methodsStarted.load());
     TEST_ASSERT_EQUAL(expected, _methodsFinished.load());
-
-    TestThreadPoolTokens::DeletePool(pool);
 }
 
 /**
@@ -387,7 +359,7 @@ TEST_CASE("ThreadPool gives concurrent callers separate threads", CLASS_OF_TESTS
     //
     static SubmitterContext context;
     context.Refusals.store(0);
-    context.Pool = TestThreadPoolTokens::CreatePool();
+    context.Pool = TestThreadPoolTokens::Pool();
     TEST_ASSERT_NOT_NULL(context.Pool);
     context.Finished = xSemaphoreCreateCounting(CONCURRENT_SUBMITTERS, 0);
     TEST_ASSERT_NOT_NULL(context.Finished);
@@ -408,7 +380,6 @@ TEST_CASE("ThreadPool gives concurrent callers separate threads", CLASS_OF_TESTS
     TEST_ASSERT_EQUAL(CONCURRENT_SUBMITTERS * CONCURRENT_SUBMISSIONS, _methodsFinished.load());
 
     vSemaphoreDelete(context.Finished);
-    TestThreadPoolTokens::DeletePool(context.Pool);
 }
 
 /**
@@ -423,7 +394,7 @@ TEST_CASE("ThreadPool keeps its token when no thread can be claimed", CLASS_OF_T
     ResetCounters();
     _occupyingMethodDuration.store(2 * METHOD_SETTLING_TIME);
 
-    auto *pool = TestThreadPoolTokens::CreatePool();
+    auto *pool = TestThreadPoolTokens::Pool();
     TEST_ASSERT_NOT_NULL(pool);
     TEST_ASSERT_EQUAL(EXPECTED_THREAD_POOL_SIZE, TestThreadPoolTokens::Tokens());
 
@@ -454,6 +425,4 @@ TEST_CASE("ThreadPool keeps its token when no thread can be claimed", CLASS_OF_T
     }
     vTaskDelay(METHOD_SETTLING_TIME / portTICK_PERIOD_MS);
     TEST_ASSERT_EQUAL_MESSAGE(2 * EXPECTED_THREAD_POOL_SIZE, _methodsFinished.load(), "The pool did not run a method on every thread once they were free.");
-
-    TestThreadPoolTokens::DeletePool(pool);
 }
