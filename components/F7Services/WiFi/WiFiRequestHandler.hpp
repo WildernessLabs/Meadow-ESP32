@@ -990,6 +990,11 @@ private:
     void StationGotIpEvent(const ip_event_got_ip_t *eventData);
 
     /**
+     *  @brief Process the station losing its IP address event (IP_EVENT_STA_LOST_IP).
+     */
+    void StationLostIpEvent();
+
+    /**
      *  @brief Process the station connected to access point event (WIFI_EVENT_STA_CONNECTED).
      */
     void StationConnectedEvent(const wifi_event_sta_connected_t *eventData);
@@ -1033,6 +1038,11 @@ private:
      * @brief Processes when the IP address is obtained from the access point event.
      */
     static void RaiseNetworkGotIpEvent();
+
+    /**
+     * @brief Raise the NetworkLostIpEvent for the managed code.
+     */
+    static void RaiseNetworkLostIpEvent();
 
     /**
      * @brief Lock the _connectedNodes object.

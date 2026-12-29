@@ -328,6 +328,26 @@ public:
     }
 
     /**
+     * @brief Pass an IP event to the handler as the ESP-IDF event loop does.
+     *
+     * @param handler Handler to pass it to.
+     * @param eventId IP event to pass.
+     * @param eventData Data for the event.
+     */
+    static void IpEvent(WiFiRequestHandler *handler, const ip_event_t eventId, ip_event_got_ip_t *eventData)
+    {
+        WiFiRequestHandler::EventHandler(handler, IP_EVENT, eventId, eventData);
+    }
+
+    /**
+     * @brief Whether the handler believes the station has an IP address.
+     */
+    static bool HaveIp()
+    {
+        return ((xEventGroupGetBits(WiFiRequestHandler::_xWiFiEventGroup) & WiFiRequestHandler::WIFI_HAVE_IP_BIT) != 0);
+    }
+
+    /**
      * @brief Call the private NodeConnectedEvent method for a station.
      *
      * @param handler Handler to call it on.
@@ -1090,4 +1110,54 @@ TEST_CASE("A connection the driver refuses is reported as a failure", CLASS_OF_T
     }
     TEST_ASSERT_EQUAL_MESSAGE(StatusCodes::EspWiFiNotStarted, result, "The refused connection was not reported as the driver's error.");
     TEST_ASSERT_FALSE_MESSAGE(connecting, "The refused connection left the connecting bit set.");
+}
+
+/**
+ * @brief Check losing the IP address clears the stored address and tells the STM32 only when DHCP is in use.
+ *
+ *  The results are collected first and checked once the handler has been put back as it was.
+ */
+TEST_CASE("Losing the IP address clears it and is reported when DHCP is in use", CLASS_OF_TESTS)
+{
+    WiFiRequestHandler *handler = TestWiFiEventState::Handler();
+    MockMessageDispatcher *dispatcher = TestWiFiEventState::Dispatcher(handler);
+    const bool madeEventGroup = TestWiFiEventState::GiveEventGroup();
+    const bool originalUseDhcp = WiFiRequestHandler::GetUseDhcp();
+    DrainOutbound(dispatcher);
+
+    ip_event_got_ip_t gotIp = {};
+    gotIp.ip_info.ip.addr = 0x0a01a8c0;
+    gotIp.ip_info.gw.addr = 0x0101a8c0;
+    gotIp.ip_info.netmask.addr = 0x00ffffff;
+    ip_event_got_ip_t lostIp = {};
+
+    //
+    //  Without DHCP the state changes but nothing is raised.
+    //
+    WiFiRequestHandler::SetUseDhcp(false);
+    TestWiFiEventState::IpEvent(handler, IP_EVENT_STA_GOT_IP, &gotIp);
+    const bool haveIpAfterGot = TestWiFiEventState::HaveIp();
+    TestWiFiEventState::IpEvent(handler, IP_EVENT_STA_LOST_IP, &lostIp);
+    const bool haveIpAfterLost = TestWiFiEventState::HaveIp();
+    const bool informationIsEmpty = TestWiFiEventState::StationInformationIsEmpty(handler);
+    const auto queuedWithoutDhcp = dispatcher->OutboundMessageQueueLength();
+    DrainOutbound(dispatcher);
+
+    WiFiRequestHandler::SetUseDhcp(true);
+    TestWiFiEventState::IpEvent(handler, IP_EVENT_STA_LOST_IP, &lostIp);
+
+    WiFiRequestHandler::SetUseDhcp(originalUseDhcp);
+    if (madeEventGroup)
+    {
+        TestWiFiEventState::ReleaseEventGroup();
+    }
+
+    TEST_ASSERT_TRUE_MESSAGE(haveIpAfterGot, "Getting an IP address did not set the have IP bit.");
+    TEST_ASSERT_FALSE_MESSAGE(haveIpAfterLost, "Losing the IP address left the have IP bit set.");
+    TEST_ASSERT_TRUE_MESSAGE(informationIsEmpty, "Losing the IP address left the old address stored.");
+    TEST_ASSERT_EQUAL_MESSAGE(0, queuedWithoutDhcp, "An event was raised when DHCP was not in use.");
+    Message *lost = NextEvent(dispatcher, WiFiFunction::NetworkLostIpEvent);
+    ASSERT_NO_PAYLOAD(lost);
+    Message::DeleteMessage(lost);
+    TEST_ASSERT_EQUAL_MESSAGE(0, dispatcher->OutboundMessageQueueLength(), "More than one event was raised.");
 }

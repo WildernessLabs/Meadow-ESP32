@@ -465,7 +465,10 @@ Mapping::str_mapping_t Mapping::_wifiFunctionNames[] = {
     {.key = WiFiFunction::NodeConnectedEvent, .value = "NodeConnectedEvent"},
     {.key = WiFiFunction::NodeDisconnectedEvent, .value = "NodeDisconnectedEvent"},
     {.key = WiFiFunction::NetworkConnectionRetryCountExceededEvent, .value = "NetworkConnectionRetryCountExceededEvent"},
-    {.key = WiFiFunction::NetworkConnectingEvent, .value = "NetworkConnectingEvent"}};
+    {.key = WiFiFunction::NetworkConnectingEvent, .value = "NetworkConnectingEvent"},
+    {.key = WiFiFunction::NetworkGotIpEvent, .value = "NetworkGotIpEvent"},
+    {.key = WiFiFunction::NetworkLostIpEvent, .value = "NetworkLostIpEvent"},
+    {.key = WiFiFunction::MaximumConnectionsReachedEvent, .value = "MaximumConnectionsReachedEvent"}};
 
 /*
  * ---------------------------------------------------------------------------

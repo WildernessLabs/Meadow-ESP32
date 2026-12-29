@@ -642,9 +642,13 @@ namespace WiFiFunction
         /// </summary>
         NetworkGotIpEvent = 48,
         /// <summary>
+        /// WiFiFunction - NetworkLostIpEvent
+        /// </summary>
+        NetworkLostIpEvent = 49,
+        /// <summary>
         /// WiFiFunction - MaximumConnectionsReachedEvent
         /// </summary>
-        MaximumConnectionsReachedEvent = 49,
+        MaximumConnectionsReachedEvent = 50,
     };
 
 } // namespace WiFiFunction
