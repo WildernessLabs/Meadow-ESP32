@@ -319,7 +319,7 @@ public:
     }
 
     /**
-     * @brief Send the Poll handler an STM32 request to set up a poll for input, with a stale errno in place.
+     * @brief Send the Poll handler an STM32 request to set up a poll for input while connected, with a stale errno in place.
      *
      * @param handle Handle of the socket to poll.
      * @param requestId ID of the setup request.
@@ -328,6 +328,21 @@ public:
      */
     static Esp32Messaging::IntegerAndErrnoResponse RequestSetup(const int32_t handle, const uint32_t requestId)
     {
+        return (RequestPoll(handle, requestId, true, true));
+    }
+
+    /**
+     * @brief Send the Poll handler an STM32 request to set up or tear down a poll for input, with a stale errno in place.
+     *
+     * @param handle Handle of the socket to poll.
+     * @param requestId ID of the setup request.
+     * @param setup true to set the poll up, false to tear it down.
+     * @param connected Whether the network is connected when the request is handled.
+     *
+     * @return The result and errno the STM32 is sent.
+     */
+    static Esp32Messaging::IntegerAndErrnoResponse RequestPoll(const int32_t handle, const uint32_t requestId, const bool setup, const bool connected)
+    {
         static const uint32_t REQUEST_LENGTH = 18;
 
         auto *payload = static_cast<uint8_t *>(pvPortMalloc(REQUEST_LENGTH));
@@ -335,25 +350,28 @@ public:
         Encoders::EncodeInt32(handle, payload);
         Encoders::EncodeUInt16(0x01, payload + 4); // POLLIN on NuttX.
         Encoders::EncodeInt32(-1, payload + 6);
-        Encoders::EncodeInt32(1, payload + 10);
+        Encoders::EncodeInt32(setup ? 1 : 0, payload + 10);
         Encoders::EncodeUInt32(requestId, payload + 14);
         Message *message = Message::CreateOnHeap(MessageTypes::Header, Esp32Interfaces::WiFi, WiFiFunction::Poll, StatusCodes::Failure, requestId, payload, REQUEST_LENGTH);
         TEST_ASSERT_NOT_NULL(message);
 
         //
-        //  The handler only polls while the network is connected.
+        //  The handler only sets a poll up while the network is connected.
         //
         EventGroupHandle_t const savedEventGroup = WiFiRequestHandler::_xWiFiEventGroup;
         WiFiRequestHandler::_xWiFiEventGroup = xEventGroupCreate();
         TEST_ASSERT_NOT_NULL(WiFiRequestHandler::_xWiFiEventGroup);
-        xEventGroupSetBits(WiFiRequestHandler::_xWiFiEventGroup, WiFiRequestHandler::WIFI_CONNECTED_BIT);
+        if (connected)
+        {
+            xEventGroupSetBits(WiFiRequestHandler::_xWiFiEventGroup, WiFiRequestHandler::WIFI_CONNECTED_BIT);
+        }
         errno = STALE_ERRNO;
         WiFiRequestHandler::Poll(message);
         vEventGroupDelete(WiFiRequestHandler::_xWiFiEventGroup);
         WiFiRequestHandler::_xWiFiEventGroup = savedEventGroup;
 
         Message *answer = NextMessage();
-        TEST_ASSERT_NOT_NULL_MESSAGE(answer, "The setup request was not answered.");
+        TEST_ASSERT_NOT_NULL_MESSAGE(answer, "The poll request was not answered.");
         TEST_ASSERT_EQUAL_UINT8(MessageTypes::Response, answer->MessageType);
         TEST_ASSERT_EQUAL_UINT32(StatusCodes::CompletedOk, answer->StatusCode);
         TEST_ASSERT_EQUAL_UINT32(8, answer->PayloadLength);
@@ -737,4 +755,48 @@ TEST_CASE("A poll that cannot be set up is answered with the reason", CLASS_OF_T
 
     close(descriptor);
     TestPollTeardown::Finish();
+}
+
+/**
+ * @brief Check a poll is torn down, but not set up, when the network is not connected.
+ *
+ *  A teardown used to be answered with ENETDOWN and the poll left running, so the poll kept its
+ *  worker until it timed out or something happened to the socket.
+ */
+TEST_CASE("A poll is torn down when the network is not connected", CLASS_OF_TESTS)
+{
+    TestPollTeardown::Start();
+    const int descriptor = TestPollTeardown::OpenPolledSocket();
+    const int32_t handle = TestPollTeardown::Register(descriptor);
+    const uint32_t requestId = 0x00000702;
+    TestPollTeardown::MessagesSent();
+
+    TestPollTeardown::Poll *activePoll = TestPollTeardown::Create(descriptor, POLLIN, requestId);
+    TEST_ASSERT_NOT_NULL(activePoll);
+    WorkerContext context = {};
+    TestPollTeardown::StartWorker(activePoll, &context);
+    vTaskDelay(WORKER_SETTLING_TIME / portTICK_PERIOD_MS);
+
+    const Esp32Messaging::IntegerAndErrnoResponse teardown = TestPollTeardown::RequestPoll(handle, requestId, false, false);
+    const size_t remaining = TestPollTeardown::ActiveRequests();
+    if (remaining != 0)
+    {
+        TestPollTeardown::Teardown(requestId);
+    }
+    const bool workerFinished = TestPollTeardown::WaitForWorker(&context);
+    const int messagesSent = TestPollTeardown::MessagesSent();
+
+    const Esp32Messaging::IntegerAndErrnoResponse setup = TestPollTeardown::RequestPoll(handle, requestId, true, false);
+
+    TestPollTeardown::Unregister(handle);
+    close(descriptor);
+    TestPollTeardown::Finish();
+
+    TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, remaining, "The poll was left running.");
+    TEST_ASSERT_EQUAL_INT32_MESSAGE(0, teardown.Result, "The teardown was reported as a failure.");
+    TEST_ASSERT_EQUAL_INT32(0, teardown.ResponseErrno);
+    TEST_ASSERT_TRUE_MESSAGE(workerFinished, "The worker did not finish.");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, messagesSent, "A poll that was torn down sent the STM32 a result.");
+    TEST_ASSERT_EQUAL_INT32_MESSAGE(-1, setup.Result, "A poll was set up with the network not connected.");
+    TEST_ASSERT_EQUAL_INT32(Mapping::NuttxErrno(ENETDOWN), setup.ResponseErrno);
 }

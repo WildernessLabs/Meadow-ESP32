@@ -4006,36 +4006,40 @@ void WiFiRequestHandler::Poll(void * const vpMessage)
     }
     else
     {
-        if (IsConnected())
+        bool malformed = false;
+        Esp32Messaging::PollRequest *request = Encoders::ExtractPollRequest(message->Payload, message->PayloadLength, &malformed);
+        if (request)
         {
-            bool malformed = false;
-            Esp32Messaging::PollRequest *request = Encoders::ExtractPollRequest(message->Payload, message->PayloadLength, &malformed);
-            if (request)
+            if (request->Setup == 1)
             {
-                if (request->Setup == 1)
+                if (IsConnected())
                 {
                     response.Result = PollSetup(static_cast<void *>(request));
                 }
                 else
                 {
-                    response.Result = PollTeardown(static_cast<void *>(request));
+                    errno = ENETDOWN;
+                    response.Result = -1;
                 }
-
-                if (response.Result < 0)
-                {
-                    response.ResponseErrno = Mapping::NuttxErrno(errno);
-                }
-                Utils::DeleteAndNullifyPointer(request);
             }
             else
             {
-                result = malformed ? StatusCodes::InvalidRequest : StatusCodes::EspOutOfMemory;
+                //
+                //  Tearing a poll down does not need a connection.  The STM32 does not repeat a
+                //  teardown that was refused, so the poll would keep its worker until it timed out.
+                //
+                response.Result = PollTeardown(static_cast<void *>(request));
             }
+
+            if (response.Result < 0)
+            {
+                response.ResponseErrno = Mapping::NuttxErrno(errno);
+            }
+            Utils::DeleteAndNullifyPointer(request);
         }
         else
         {
-            response.Result = -1;
-            response.ResponseErrno = Mapping::NuttxErrno(ENETDOWN);
+            result = malformed ? StatusCodes::InvalidRequest : StatusCodes::EspOutOfMemory;
         }
     }
 
