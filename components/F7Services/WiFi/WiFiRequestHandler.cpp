@@ -1494,6 +1494,20 @@ void WiFiRequestHandler::RaiseNetworkGotIpEvent()
 }
 
 /**
+ * @brief Raise the NetworkLostIpEvent for the managed code.
+ *
+ *  The event has no payload: the address has gone, so there is nothing to report.
+ */
+void WiFiRequestHandler::RaiseNetworkLostIpEvent()
+{
+    TRACE_MESSAGE("RaiseNetworkLostIpEvent: Enter");
+
+    RaiseEvent(Esp32Interfaces::WiFi, WiFiFunction::NetworkLostIpEvent, StatusCodes::CompletedOk);
+
+    TRACE_MESSAGE("RaiseNetworkLostIpEvent: Exit");
+}
+
+/**
  *  @brief Event loop for the IDF WiFi system.
  *
  *  Perform the actual event loop handling on behalf of the static method set up for the
@@ -1600,6 +1614,7 @@ void WiFiRequestHandler::EventHandlerHelper(esp_event_base_t eventBase, int32_t 
                     break;
                 case IP_EVENT_STA_LOST_IP:
                     TRACE_MESSAGE("EventHandlerHelper: IP_EVENT_STA_LOST_IP");
+                    StationLostIpEvent();
                     break;
                 case IP_EVENT_ASSIGNED_IP_TO_CLIENT:
                     TRACE_MESSAGE("EventHandlerHelper: IP_EVENT_ASSIGNED_IP_TO_CLIENT");
@@ -2885,6 +2900,33 @@ void WiFiRequestHandler::StationGotIpEvent(const ip_event_got_ip_t *eventData)
     xEventGroupClearBits(_xWiFiEventGroup, WIFI_CONNECTING_BIT | WIFI_INTERFACE_STARTING_BIT);
     xEventGroupSetBits(_xWiFiEventGroup, WIFI_HAVE_IP_BIT);
     TRACE_MESSAGE("StationGotIpEvent: Exit");
+}
+
+/**
+ *  @brief The station has lost its IP address and has not been given another.
+ *
+ *  ESP-IDF does not raise IP_EVENT_STA_LOST_IP when the address goes, but when it has been
+ *  gone for CONFIG_ESP_NETIF_IP_LOST_TIMER_INTERVAL seconds.  Getting an address back within
+ *  that time, after a brief drop for example, raises nothing.  The event therefore follows
+ *  NetworkDisconnectedEvent some time later when the connection was lost, and is raised
+ *  without it when the address was lost with the station still connected.
+ *
+ *  As with NetworkGotIpEvent, the managed code is only told when DHCP is in use.
+ */
+void WiFiRequestHandler::StationLostIpEvent()
+{
+    TRACE_MESSAGE("StationLostIpEvent: Enter");
+    {
+        MutexLock lock(EventStateMutex());
+        memset(&_ipInformation, 0, sizeof(_ipInformation));
+    }
+    xEventGroupClearBits(_xWiFiEventGroup, WIFI_HAVE_IP_BIT);
+
+    if (_useDhcp)
+    {
+        RaiseNetworkLostIpEvent();
+    }
+    TRACE_MESSAGE("StationLostIpEvent: Exit");
 }
 
 /**
