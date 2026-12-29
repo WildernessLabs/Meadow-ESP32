@@ -105,6 +105,11 @@ class WiFiRequestHandler : public RequestHandlerBase
     friend class TestPollTeardown;
 
     /**
+     * @brief Test access to the sockets and the connection state.
+     */
+    friend class TestSocketClose;
+
+    /**
      * @brief Test access to the soft-AP password checks (issue #537).
      */
     friend class TestAccessPointPassword;

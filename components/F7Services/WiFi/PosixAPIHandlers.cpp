@@ -1445,42 +1445,38 @@ void WiFiRequestHandler::Close(void * const vpMessage)
     }
     else
     {
-        if (IsConnected())
+        //
+        //  Unlike the other socket calls this does not need a connection.  The STM32 does not
+        //  repeat a close that was refused, so the socket would be lost until a reboot.
+        //
+        bool malformed = false;
+        Esp32Messaging::CloseRequest *request = Encoders::ExtractCloseRequest(message->Payload, message->PayloadLength, &malformed);
+        if (request)
         {
-            bool malformed = false;
-            Esp32Messaging::CloseRequest *request = Encoders::ExtractCloseRequest(message->Payload, message->PayloadLength, &malformed);
-            if (request)
+            int descriptor = -1;
+            if (FindSocket(request->SocketHandle, &descriptor))
             {
-                int descriptor = -1;
-                if (FindSocket(request->SocketHandle, &descriptor))
-                {
-                    response.Result = close(descriptor);
-                    //
-                    //  The descriptor is released whether or not close() reports an error, so
-                    //  the handle is forgotten either way; lwIP may reuse the number next.
-                    //
-                    ReleaseSocket(request->SocketHandle);
-                }
-                else
-                {
-                    response.Result = -1;
-                    errno = EBADF;
-                }
-                if (response.Result < 0)
-                {
-                    response.ResponseErrno = Mapping::NuttxErrno(errno);
-                }
-                Utils::DeleteAndNullifyPointer(request);
+                response.Result = close(descriptor);
+                //
+                //  The descriptor is released whether or not close() reports an error, so
+                //  the handle is forgotten either way; lwIP may reuse the number next.
+                //
+                ReleaseSocket(request->SocketHandle);
             }
             else
             {
-                result = malformed ? StatusCodes::InvalidRequest : StatusCodes::EspOutOfMemory;
+                response.Result = -1;
+                errno = EBADF;
             }
+            if (response.Result < 0)
+            {
+                response.ResponseErrno = Mapping::NuttxErrno(errno);
+            }
+            Utils::DeleteAndNullifyPointer(request);
         }
         else
         {
-            response.Result = -1;
-            response.ResponseErrno = Mapping::NuttxErrno(ENETDOWN);
+            result = malformed ? StatusCodes::InvalidRequest : StatusCodes::EspOutOfMemory;
         }
     }
 
