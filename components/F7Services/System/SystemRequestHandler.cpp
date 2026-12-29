@@ -31,6 +31,8 @@
 #include "Mapping.hpp"
 #include "version.h"
 #include "CoreDump.hpp"
+#include "Diagnostics.hpp"
+#include "Heap.hpp"
 #include "Utils.hpp"
 #include "MutexLock.hpp"
 #include "Logging.hpp"
